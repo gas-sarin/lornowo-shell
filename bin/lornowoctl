@@ -1,0 +1,737 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# lornowoctl: backend do desktop (o Quickshell chama isto). Uso: lornowoctl <comando>
+# Para o mango (Wayland, GPU).
+# o compositor chama este script pelo caminho absoluto e o Quickshell (filho)
+# invoca lornowoctl/tema/tx-gpu/notif-mirror pelo nome: garante o PATH aqui
+export PATH="$HOME/.local/bin:$PATH"
+C="${XDG_CACHE_HOME:-$HOME/.cache}/lornowo"; mkdir -p "$C"
+LORNOWO_CITY=""                    # cidade do clima, só se não houver ~/.config/lornowo/cidade (Configurações > Clima). Não coloque a sua aqui: o repositório é público
+CIDADE_ARQ="$HOME/.config/lornowo/cidade"   # fica só no aparelho: nome da cidade, "gps" ou vazio (pelo IP)
+RUNDIR="${XDG_RUNTIME_DIR:-${TMPDIR:-$PREFIX/tmp}}"
+
+# ============================================================
+# TIMING LOG: grava estágios em ~/.cache/lornowo-start-timing.log
+# Formato: EVENTO TEMPO_SECONDS
+# Use: timestamp "ETAPA"
+# ============================================================
+say_timing() {
+    local etapa="$1"
+    local ts
+    ts=$(date +%s.%N 2>/dev/null || date +%s)
+    printf "%s %.3f\n" "$etapa" "$ts" >> "$HOME/.cache/lornowo-start-timing.log"
+}
+# ============================================================
+
+# ---- detecta a sessão do mango ----
+sig(){ # prefere o env, mas se o socket sumiu (sessao reiniciada) descobre outro
+  if [ -n "${MANGO_INSTANCE_SIGNATURE:-}" ] && [ -S "${MANGO_INSTANCE_SIGNATURE:-}" ]; then echo "$MANGO_INSTANCE_SIGNATURE"; return; fi
+  local d
+  for d in "$RUNDIR" "${XDG_RUNTIME_DIR:-}" "${TMPDIR:-}" "$PREFIX/tmp"; do
+    [ -n "$d" ] || continue
+    ls "$d"/mango-*.sock 2>/dev/null | head -1 && return
+  done
+  return 1
+}
+WL=0
+if [ "${LORNOWO_SESSION:-}" = wayland ] || { [ -n "${WAYLAND_DISPLAY:-}" ] && [ -n "$(sig)" ]; }; then WL=1; fi
+if [ "$WL" = 1 ]; then
+  export XDG_RUNTIME_DIR="$RUNDIR"
+  S=$(sig); [ -n "$S" ] && export MANGO_INSTANCE_SIGNATURE="$S"
+  export MOZ_ENABLE_WAYLAND=1 GDK_BACKEND=wayland SDL_VIDEODRIVER=wayland
+  export QT_QPA_PLATFORM=wayland ELECTRON_OZONE_PLATFORM_HINT=auto GALLIUM_DRIVER=virpipe
+fi
+
+# comandos que podem demorar rodam em segundo plano: quem chamou não espera
+case $1 in kbd|launch|torch|touchmode|wallcache)
+  if [ -z "$LORNOWO_BG" ]; then LORNOWO_BG=1 nohup "$0" "$@" </dev/null >/dev/null 2>&1 & exit 0; fi;;
+esac
+
+jget(){ grep -o "\"$1\":\"\?[^,\"}]*" | head -1 | sed 's/.*:"\?//'; }
+
+# ---- dados (JSON) ----
+bat_root(){  # bateria direto do kernel (root): imprime o JSON ou falha (aí vale o Termux:API)
+  local o p s t i v
+  o=$(tx-su 'cd /sys/class/power_supply/battery && read p <capacity && read s <status && read t <temp && read i <current_now && read v <voltage_now && echo "$p|$s|$t|$i|$v"' 2>/dev/null) || return 1
+  IFS='|' read -r p s t i v <<<"$o"
+  case $p in ''|*[!0-9]*) return 1;; esac
+  case $s in Charging) s=CHARGING;; Discharging) s=DISCHARGING;; Full) s=FULL;; *) s=NOT_CHARGING;; esac
+  case $t in ''|*[!0-9]*) t="?";; *) t="$((t / 10)).$((t % 10))";; esac
+  case $i in ''|*[!0-9-]*) i=0;; esac
+  case $v in ''|*[!0-9]*) v=0;; esac
+  echo "{\"p\":$p,\"s\":\"$s\",\"t\":\"$t\",\"i\":$((i / 1000)),\"v\":$((v / 1000))}"   # i em mA (negativo = descarregando), v em mV
+}
+bat(){
+  bat_root && return
+  j=$(timeout -s KILL 4 termux-battery-status 2>/dev/null | tr -d '\n ')
+  if [ -n "$j" ]; then echo "$j" > "$C/bat"; else j=$(cat "$C/bat" 2>/dev/null); fi
+  p=$(echo "$j" | jget percentage); s=$(echo "$j" | jget status); t=$(echo "$j" | jget temperature)
+  echo "{\"p\":${p:-0},\"s\":\"$s\",\"t\":\"${t:-?}\"}"
+}
+sys(){
+  r=$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{printf "%.1f / %.1f GB|%d",(t-a)/1048576,t/1048576,(t-a)*100/t}' /proc/meminfo)
+  d=$(df -kP "$HOME" | awk 'NR==2{printf "%.1f / %.1f GB|%d",$3/1048576,$2/1048576,$3*100/$2}')
+  echo "{\"ram\":\"${r%|*}\",\"ramp\":${r#*|},\"disk\":\"${d%|*}\",\"diskp\":${d#*|}}"
+}
+cidade_q(){  # o que vai na URL do wttr: cidade (já codificada), lat,lon (modo gps) ou vazio (pelo IP)
+  local c j la lo; c=$(head -n1 "$CIDADE_ARQ" 2>/dev/null | tr -d '\r'); [ -n "$c" ] || c=$LORNOWO_CITY
+  case $c in
+    gps)
+      j=$(timeout -s KILL 25 termux-location -p network -r once </dev/null 2>/dev/null | tr -d '\n ')
+      la=$(echo "$j" | jget latitude); lo=$(echo "$j" | jget longitude)
+      if [ -n "$la" ] && [ -n "$lo" ]; then echo "$la,$lo" > "$C/gps"; echo "$la,$lo"; else cat "$C/gps" 2>/dev/null; fi ;;
+    "") ;;
+    *) if command -v jq >/dev/null 2>&1; then jq -rn --arg c "$c" '$c|@uri'; else printf %s "$c" | sed 's/ /+/g'; fi ;;
+  esac
+}
+cidade(){  # cidade [nome|gps|ip]: sem argumento mostra a salva; "ip" volta a descobrir pelo IP
+  local a="$*"
+  case $a in
+    "") head -n1 "$CIDADE_ARQ" 2>/dev/null; return 0;;
+    ip|auto|limpar) rm -f "$CIDADE_ARQ";;
+    *) mkdir -p "${CIDADE_ARQ%/*}"; printf '%s\n' "$a" | tr -d '\r\n' | cut -c1-60 > "$CIDADE_ARQ.t" && echo >> "$CIDADE_ARQ.t" && mv "$CIDADE_ARQ.t" "$CIDADE_ARQ";;
+  esac
+  rm -f "$C/wth"      # esquece o clima da cidade antiga
+}
+weather(){
+  w=$(curl -sf --max-time 8 "https://wttr.in/$(cidade_q)?lang=pt&format=%t|%C|%f|%w|%h|%l" 2>/dev/null)
+  case $w in *\|*\|*) echo "$w" > "$C/wth";; *) w=$(cat "$C/wth" 2>/dev/null);; esac
+  IFS='|' read -r t c f wd h l <<<"$w"
+  echo "{\"t\":\"${t:-?}\",\"c\":\"${c:-sem dados}\",\"f\":\"${f:-?}\",\"w\":\"${wd:-?}\",\"h\":\"${h:-?}\",\"l\":\"${l}\"}"
+}
+toggles(){
+  r=$(cat "$HOME/.cache/lornowo/rec.pid" 2>/dev/null); r=$([ -n "$r" ] && [ "$(cat /proc/$r/comm 2>/dev/null)" = wf-recorder ] && echo 1 || echo 0)
+  echo "{\"rec\":$r,\"torch\":$([ -f "$C/torch" ] && echo 1 || echo 0),\"pad\":$([ -f "$C/pad" ] && echo 1 || echo 0),\"modo\":\"$(sed -n 's/^touchMode=//p' "${PREFIX:-}/var/run/tx-home/prefs" 2>/dev/null)\"}"
+}
+wifi(){
+  j=$(timeout -s KILL 8 termux-wifi-connectioninfo </dev/null 2>/dev/null | tr -d '\n' | sed 's/": */":/g')
+  if [ -n "$j" ]; then echo "$j" > "$C/wifi"; else j=$(cat "$C/wifi" 2>/dev/null); fi
+  s=$(echo "$j" | jget ssid | tr -d '"\\'); r=$(echo "$j" | jget rssi)
+  v=$(echo "$j" | jget link_speed_mbps); f=$(echo "$j" | jget frequency_mhz)
+  case $s in ""|*unknown*) on=0;; *) on=1;; esac
+  echo "{\"on\":$on,\"s\":\"$s\",\"r\":${r:-0},\"v\":${v:-0},\"f\":${f:-0}}"
+}
+
+radios(){  # estado dos rádios em JSON (1 ligado, 0 desligado, -1 sem como ler): wifi, bt, aviao, dados e root
+  local o w b a d
+  if o=$(tx-su 'for k in wifi_on bluetooth_on airplane_mode_on mobile_data; do settings get global $k; done' 2>/dev/null); then
+    { read -r w; read -r b; read -r a; read -r d; } <<<"$o"
+    case $w in 1) w=1;; 0|2) w=0;; *) w=-1;; esac
+    case $b in 1) b=1;; 0) b=0;; *) b=-1;; esac
+    case $a in 1) a=1;; 0) a=0;; *) a=-1;; esac
+    case $d in 1) d=1;; 0) d=0;; *) d=-1;; esac
+    echo "{\"wifi\":$w,\"bt\":$b,\"aviao\":$a,\"dados\":$d,\"root\":1}"
+  else
+    echo '{"wifi":-1,"bt":-1,"aviao":-1,"dados":-1,"root":0}'
+  fi
+}
+radio(){  # radio <wifi|bt|aviao|dados> [on|off|toggle]: com root liga/desliga direto; sem root abre o painel do Android
+  local k=${1:-} a=${2:-toggle} key want c cur
+  case $k in
+    wifi) key=wifi_on;; bt) key=bluetooth_on;; aviao) key=airplane_mode_on;; dados) key=mobile_data;;
+    *) echo "uso: lornowoctl radio wifi|bt|aviao|dados [on|off|toggle]" >&2; return 1;;
+  esac
+  if tx-su --ok; then
+    cur=$(tx-su "settings get global $key" 2>/dev/null)
+    case $a in on) want=1;; off) want=0;; *) [ "$cur" = 1 ] && want=0 || want=1;; esac
+    [ "$want" = 1 ] && c=enable || c=disable
+    case $k in
+      wifi) tx-su "svc wifi $c";;
+      bt) tx-su "svc bluetooth $c";;
+      dados) tx-su "svc data $c";;
+      aviao) tx-su "cmd connectivity airplane-mode $c" || tx-su "settings put global airplane_mode_on $want; am broadcast -a android.intent.action.AIRPLANE_MODE";;
+    esac >/dev/null 2>&1
+  else
+    case $k in
+      bt) c=android.settings.BLUETOOTH_SETTINGS;;
+      aviao) c=android.settings.AIRPLANE_MODE_SETTINGS;;
+      *) c=android.settings.panel.action.INTERNET_CONNECTIVITY;;
+    esac
+    timeout -s KILL 10 am start -a "$c" </dev/null >/dev/null 2>&1
+  fi
+}
+
+# ---- ações ----
+VA="${PREFIX:-/data/data/com.termux/files/usr}/var/android/audio/music"
+volmax(){ local m; m=$(cat "$VA/max_volume" 2>/dev/null); echo "${m:-15}"; }
+volset(){ if [ -w "$VA/volume" ]; then echo "$1" > "$VA/volume"; else timeout -s KILL 5 termux-volume music "$1" </dev/null >/dev/null 2>&1; fi; }
+vol(){  # vol [percentual]: sem argumento imprime o volume atual (0-100)
+  local m v; m=$(volmax)
+  if [ -n "$1" ]; then volset $(( ${1%.*} * m / 100 ))
+  else v=$(cat "$VA/volume" 2>/dev/null); echo $(( (${v:-0} * 100 + m / 2) / m )); fi
+}
+volstep(){  # volstep +1 | -1: teclas de volume; mostra o popup no Quickshell
+  local m v p; m=$(volmax); v=$(cat "$VA/volume" 2>/dev/null); v=$(( ${v:-0} + $1 ))
+  [ "$v" -lt 0 ] && v=0; [ "$v" -gt "$m" ] && v=$m
+  volset "$v"; p=$(( (v * 100 + m / 2) / m ))
+  timeout 2 quickshell ipc -c tx call vol mostrar "$p" >/dev/null 2>&1
+}
+bri(){
+  if [ -n "$1" ]; then
+    local n
+    v=${1%.*}; echo "$v" > "$C/bri"; n=$(( v * 255 / 100 ))
+    (  # root: grava direto nas configurações do Android; sem root (ou se falhar), o plano B antigo
+      tx-su "settings put system screen_brightness_mode 0; settings put system screen_brightness $n" >/dev/null 2>&1 && exit 0
+      pkill -f 'termux-brightness [0-9]' 2>/dev/null
+      timeout --foreground -s KILL 5 termux-brightness "$n" </dev/null >/dev/null 2>&1
+    ) &
+  else cat "$C/bri" 2>/dev/null || echo 60; fi
+}
+vibrar(){  # vibrar [ms]: toque curto (padrão 40 ms). Root: sysfs do vibrador; plano B: Termux:API
+  local ms=${1:-40}
+  case $ms in ''|*[!0-9]*) ms=40;; esac
+  [ "$ms" -gt 2000 ] && ms=2000
+  tx-su "cd /sys/class/leds/vibrator && echo $ms > duration && echo 1 > activate" >/dev/null 2>&1 \
+    || timeout -s KILL 3 termux-vibrate -d "$ms" -f </dev/null >/dev/null 2>&1
+}
+torch(){
+  if [ -f "$C/torch" ]; then rm "$C/torch"; timeout -s KILL 3 termux-torch off
+  else touch "$C/torch"; timeout -s KILL 3 termux-torch on; fi
+}
+touchmode(){ tx-pref touchMode=next; }
+kbd_args(){  # cores do tema atual como argumentos do wvkbd
+  python3 - "$C/tema.json" <<'PY'
+import json, sys
+try: t = json.load(open(sys.argv[1]))
+except Exception: t = {}
+g = lambda k, d: t.get(k, d).lstrip("#")
+pairs = [
+  # copia do svkbd: tecla e fundo iguais (base), sem cartao/borda
+  ("--bg", g("base", "#1a1b26")), ("--fg", g("base", "#1a1b26")),
+  ("--fg-sp", g("base", "#1a1b26")), ("--press", g("iris", "#bb9af7")),
+  ("--press-sp", g("love", "#f7768e")), ("--swipe", g("pine", "#9d7cd8")),
+  ("--text", g("text", "#c0caf5")), ("--text-sp", g("rose", "#7aa2f7")),
+  ("--text-press", g("base", "#1a1b26")), ("--text-press-sp", g("base", "#1a1b26")),
+  ("--text-swipe", g("base", "#1a1b26")), ("--text-swipe-sp", g("base", "#1a1b26")),
+]
+for k, v in pairs: print(k); print(v)
+PY
+}
+
+kbcfg(){  # kbcfg CHAVE PADRAO: valor de ~/.config/lornowo/visual (a aba Configurações > Teclado grava lá)
+  local v; v=$(sed -n "s/^$1=//p" "$HOME/.config/lornowo/visual" 2>/dev/null | tail -1); echo "${v:-$2}"
+}
+kbd_auto(){  # 0 se o modo automatico (wvkbd --auto) esta ligado e o binario suporta
+  [ -e "$HOME/.config/lornowo/kbd-noauto" ] && return 1          # legado: o mesmo que kb_auto=0
+  [ "$(kbcfg kb_auto 1)" = 0 ] && return 1
+  wvkbd-mobintl --help 2>&1 | grep -q -- '--auto'
+}
+
+kbd_start(){  # teclado com o tema; ajustes separados: kb_X (retrato) e kb_X_l (paisagem)
+  # uso: kbd_start [hidden]  (hidden: sobe escondido; no modo auto ele aparece sozinho ao focar um campo)
+  local w h min max hp hl mode=$1 pct pct_l fonte opac a s=   # $1 antes do set -- abaixo
+  local -a au=()
+  kbd_auto && au=(--auto)
+  [ "$mode" = hidden ] && au+=(--hidden)
+  g=$(screen); set -- $g; w=${1:-720}; h=${2:-1640}
+  if [ "$w" -gt "$h" ]; then min=$h; max=$w; s=_l; else min=$w; max=$h; fi
+  pct=$(kbcfg kb_altura 36); case $pct in ''|*[!0-9]*) pct=36;; esac
+  [ "$pct" -lt 25 ] && pct=25; [ "$pct" -gt 50 ] && pct=50
+  pct_l=$(kbcfg kb_altura_l 36); case $pct_l in ''|*[!0-9]*) pct_l=36;; esac
+  [ "$pct_l" -lt 25 ] && pct_l=25; [ "$pct_l" -gt 50 ] && pct_l=50
+  hp=$((max * pct / 100)); hl=$((min * pct_l / 100))
+  # limites do padrao (36%) acompanham a altura escolhida
+  [ "$hp" -lt $((320 * pct / 36)) ] && hp=$((320 * pct / 36)); [ "$hp" -gt $((760 * pct / 36)) ] && hp=$((760 * pct / 36))
+  [ "$hl" -lt $((220 * pct_l / 36)) ] && hl=$((220 * pct_l / 36)); [ "$hl" -gt $((480 * pct_l / 36)) ] && hl=$((480 * pct_l / 36))
+  fonte=$(kbcfg kb_fonte$s 22); case $fonte in ''|*[!0-9]*) fonte=22;; esac
+  opac=$(kbcfg kb_opac$s 100);  case $opac  in ''|*[!0-9]*) opac=100;; esac
+  [ "$opac" -gt 100 ] && opac=100; a=$((opac * 255 / 100))
+  local -a cor=() ex=(); mapfile -t cor < <(kbd_args)
+  # vão central do teclado dividido (o wvkbd só aplica em paisagem)
+  local vao; vao=$(kbcfg kb_vao 0); case $vao in ''|*[!0-9]*) vao=0;; esac
+  [ "$vao" -gt 0 ] && wvkbd-mobintl --help 2>&1 | grep -q -- '--split' && ex+=(--split "$vao")
+  # padrao: zona exclusiva (o mango encolhe as janelas lateladas acima do teclado).
+  # Sobrepor as janelas: Configurações > Teclado > "sobrepor as janelas" (kb_overlay=1)
+  # ou, no modo antigo, touch ~/.config/lornowo/kbd-overlay
+  { [ "$(kbcfg kb_overlay$s 0)" = 1 ] || [ -e "$HOME/.config/lornowo/kbd-overlay" ]; } && ex+=(--non-exclusive)
+  pkill -x wvkbd-mobintl 2>/dev/null
+  # fonte/cantos/cores do svkbd; --no-popup evita o popup que o mango nao configura.
+  # tamanho em pt (22) = mesmo que o svkbd (Xft size=22); "22px" ficava menor.
+  # -o: o wvkbd imprime cada tecla; o kbdfeel le isso e faz som/vibracao conforme os ajustes
+  # (a pipeline fica num sh: pkill -x wvkbd-mobintl continua acertando so o teclado).
+  setsid -f sh -c 'if command -v kbdfeel >/dev/null 2>&1; then wvkbd-mobintl -o "$@" | kbdfeel; else wvkbd-mobintl "$@"; fi' _ \
+    -H "$hp" -L "$hl" --fn "DejaVu Sans Bold $fonte" --corner-radius 0 -R 0 --alpha "$a" --bg-alpha "$a" --no-popup \
+    "${au[@]}" "${ex[@]}" "${cor[@]}" </dev/null >/dev/null 2>&1
+  # kbd.started: o tx-supervise sabe que ele deve estar de pe.
+  # kbd: "visivel por pedido manual" (no modo auto o wvkbd mostra/esconde sozinho e nao reporta o estado)
+  touch "$C/kbd.started"
+  if [ "$mode" = hidden ]; then rm -f "$C/kbd"; else touch "$C/kbd"; fi
+}
+
+kbdshow(){  # mostra sem alternar (usado ao abrir a busca do wallhaven)
+  [ "$WL" = 1 ] || return 0
+  if pgrep -x wvkbd-mobintl >/dev/null; then
+    pkill -USR2 -x wvkbd-mobintl 2>/dev/null; touch "$C/kbd"
+  else
+    kbd_start
+  fi
+}
+
+kbdhide(){  # esconde sem matar (abre instantaneo depois)
+  [ "$WL" = 1 ] || return 0
+  pkill -USR1 -x wvkbd-mobintl 2>/dev/null; rm -f "$C/kbd"
+}
+
+kbd(){
+  [ "$WL" = 1 ] || return 0
+  if pgrep -x wvkbd-mobintl >/dev/null; then
+    # reaproveita o processo: abrir/fechar fica instantâneo
+    if [ -f "$C/kbd" ]; then kbdhide; else kbdshow; fi
+  else
+    rm -f "$C/kbd"
+    kbd_start
+  fi
+}
+
+kbdreload(){  # girou a tela ou mudou o tema: recria no tamanho/cor certos
+  [ "$WL" = 1 ] || return 0
+  if [ -f "$C/kbd" ]; then kbd_start
+  elif kbd_auto; then kbd_start hidden   # modo auto: precisa continuar de pe para reagir ao foco
+  else rm -f "$C/kbd.started"; pkill -x wvkbd-mobintl 2>/dev/null; fi
+}
+
+kbdauto(){  # lornowoctl kbdauto [on|off|status]: liga/desliga o mostrar/esconder automatico
+  case ${1:-status} in
+    on)  rm -f "$HOME/.config/lornowo/kbd-noauto"; visual set kb_auto 1; sleep 1;;
+    off) visual set kb_auto 0; sleep 1;;
+  esac
+  if kbd_auto; then echo "kbd auto: on"; else echo "kbd auto: off"; fi
+}
+kbdteste(){ kbdfeel --test; }   # um clique + uma vibracao com os ajustes atuais
+
+# ---- apps ----
+apps(){
+  if [ ! -f "$C/apps.all" ] || find "$PREFIX/share/applications" "$HOME/.local/share/applications" -newer "$C/apps.all" -print -quit 2>/dev/null | grep -q .; then
+    awk '
+      function fl(){ if(n!=""&&e!=""&&!h) print n "\t" e "\t" ic; n=e=ic=""; h=0 }
+      FNR==1{fl(); s=0}
+      /^\[Desktop Entry\]/{s=1;next} /^\[/{s=0}
+      s&&/^Name=/&&n==""{n=substr($0,6)}
+      s&&/^Exec=/&&e==""{e=substr($0,6)}
+      s&&/^Icon=/&&ic==""{ic=substr($0,6)}
+      s&&/^(NoDisplay|Hidden)=true/{h=1}
+      END{fl()}' "$PREFIX"/share/applications/*.desktop "$HOME"/.local/share/applications/*.desktop 2>/dev/null | sort -fu | icones > "$C/apps.all.$$" && mv "$C/apps.all.$$" "$C/apps.all"
+  fi
+}
+launch(){
+  n=$1; e=$(printf %s "$2" | sed 's/ *%[a-zA-Z]//g')
+  { printf '%s\n' "$n"; cat "$C/recent" 2>/dev/null; } | awk '!s[$0]++' | head -30 > "$C/recent.t" && mv "$C/recent.t" "$C/recent"
+  case $e in
+    android-launch*) ( timeout --foreground -s KILL 20 sh -c "$e" </dev/null >/dev/null 2>&1; echo "$(date +%T) rc=$? $e" >> "$C/run.log" ) & ;;
+    *) nohup sh -c "$e" </dev/null >/dev/null 2>&1 & ;;
+  esac
+}
+
+# ---- tela ----
+screen(){  # imprime "<larg> <alt>" do monitor principal
+  [ "$WL" = 1 ] || return 0
+    local r sc="$HOME/.cache/lornowo/screen"
+    r=$(timeout 4 mmsg get all-monitors 2>/dev/null | python3 -c '
+import sys,json
+try:
+    m=json.load(sys.stdin)["monitors"]
+    a=[x for x in m if x.get("active")] or m
+    print(a[0]["width"], a[0]["height"])
+except Exception:
+    print("0 0")')
+    case $r in "0 0"|"") r=$(cat "$sc" 2>/dev/null); echo "${r:-720 1640}";; *) mkdir -p "${sc%/*}"; echo "$r" > "$sc"; echo "$r";; esac
+}
+tema_base(){ sed -n 's/.*"base":"\(#[0-9a-fA-F]*\)".*/\1/p' "$C/tema.json" 2>/dev/null | head -1; }
+
+# ---- wallpaper ----
+wallimg(){  # wallimg <arquivo> <larg> <alt> -> imprime o caminho a usar
+  local f=$1 c im
+  c="$C/wall/$(printf %s "$f$(stat -c %Y "$f")" | cksum | cut -d' ' -f1)-$2x$3.jpg"
+  if [ ! -f "$c" ]; then
+    im=$(command -v magick || command -v convert) || { echo "$f"; return; }
+    mkdir -p "$C/wall"
+    "$im" "$f" -resize "$2x$3^" -gravity center -extent "$2x$3" -quality 90 "$c.t.jpg" 2>/dev/null \
+      && mv "$c.t.jpg" "$c" || { rm -f "$c.t.jpg"; echo "$f"; return; }
+  fi
+  echo "$c"
+}
+SURF="$PREFIX/var/run/tx-home/surface"   # "L A" da surface real; o app grava a cada rotacao
+surfsz(){ local a b; read -r a b < "$SURF" 2>/dev/null; [ "${a:-0}" -gt 0 ] 2>/dev/null && [ "${b:-0}" -gt 0 ] 2>/dev/null && echo "$a $b"; }
+olog(){ [ -n "${LORNOWO_DEBUG:-}" ] && echo "$(date +%T) $*" >> "$C/orient.log"; return 0; }
+wallanimado(){  # wallanimado <arquivo>: sucesso se for gif/apng/webp animado ou vídeo
+  local e=${1##*.}; e=${e,,}
+  case $e in
+    gif|apng|mp4|webm|mkv|mov) return 0;;
+    webp) head -c 64 "$1" 2>/dev/null | grep -qa ANIM;;
+    *) return 1;;
+  esac
+}
+wallposter(){  # wallposter <arquivo>: imprime a miniatura (1º quadro, em cache) de um animado/vídeo; vazio sem ffmpeg
+  local f=$1 p
+  p="$C/wallthumb/$(printf %s "$f$(stat -c %Y "$f" 2>/dev/null)" | cksum | cut -d' ' -f1).jpg"
+  if [ ! -f "$p" ]; then
+    command -v ffmpeg >/dev/null || return 0
+    mkdir -p "$C/wallthumb"
+    ffmpeg -v error -y -i "$f" -frames:v 1 -vf "scale=720:-2" "$p.t.jpg" </dev/null >/dev/null 2>&1 \
+      && mv "$p.t.jpg" "$p" || { rm -f "$p.t.jpg"; return 0; }
+  fi
+  echo "$p"
+}
+wallanim(){  # wallanim <pasta em ~/.config>: "arquivo<TAB>miniatura" dos wallpapers animados (o seletor marca esses)
+  local f p
+  for f in "$HOME/.config/$1"/*; do
+    [ -f "$f" ] && wallanimado "$f" || continue
+    case ${f##*.} in webp) p=$f;; *) p=$(wallposter "$f");; esac   # o ffmpeg nao le webp animado
+    printf '%s\t%s\n' "$f" "$p"
+  done
+}
+wallnext(){  # sorteia outro wallpaper em cada orientação e aplica (animados só com wpanim=1)
+  local d="$HOME/.config" o x cur an c
+  an=$("$HOME/.local/bin/visual" get wpanim)
+  for o in v h; do
+    cur=$(cat "$d/tx/wall-$o" 2>/dev/null); c=()
+    for x in "$d/wallpapers-$o"/*; do
+      [ -f "$x" ] && [ "$x" != "$cur" ] || continue
+      case ${x,,} in
+        *.jpg|*.jpeg|*.png) c+=("$x");;
+        *.gif|*.apng|*.webp|*.mp4|*.webm|*.mkv|*.mov) [ "$an" = 1 ] && c+=("$x");;
+      esac
+    done
+    if [ "${#c[@]}" -gt 0 ]; then mkdir -p "$d/tx"; printf '%s\n' "${c[RANDOM % ${#c[@]}]}" > "$d/tx/wall-$o"; fi
+  done
+  wallset
+}
+wallset(){  # a escolha vem sempre de wall-v / wall-h conforme a orientacao ATUAL (o argumento e ignorado)
+  local g f W H s wv wh d="$HOME/.config"
+  [ "$WL" = 1 ] || return 0
+  g=$(screen); set -- $g; W=${1:-0}; H=${2:-0}
+  if s=$(surfsz); then set -- $s; W=$1; H=$2; fi   # a surface do app manda
+  wv=$(cat "$d/tx/wall-v" 2>/dev/null); [ -f "$wv" ] || wv=
+  wh=$(cat "$d/tx/wall-h" 2>/dev/null); [ -f "$wh" ] || wh=
+  # escolhida da orientacao > escolhida da outra (recortada) > padrao da orientacao
+  if [ "$W" -gt "$H" ]; then f=${wh:-${wv:-$d/wallpaper-land}}; [ -f "$f" ] || f=$d/wallpaper-land
+  else f=${wv:-${wh:-$d/wallpaper}}; [ -f "$f" ] || f=$d/wallpaper; fi
+  olog "wallset ${W}x${H} $([ "$W" -gt "$H" ] && echo h || echo v) $f"
+  local an=0 pos=""
+  [ -f "$f" ] && wallanimado "$f" && an=1
+  # o Quickshell desenha o fundo (permitindo o fade); aqui só dizemos qual é
+  local mark="$C/wallpaper"
+  pkill -x swaybg 2>/dev/null
+  if [ -f "$f" ]; then
+    if [ "$an" = 1 ]; then pos=$(wallposter "$f")      # animado: vai o arquivo original; 2ª linha = miniatura (vídeo)
+    else [ "$W" -gt 0 ] && f=$(wallimg "$f" "$W" "$H"); fi
+    if [ -n "$pos" ]; then printf '%s\n%s\n' "$f" "$pos" > "$mark.t"; else printf '%s\n' "$f" > "$mark.t"; fi
+    mv "$mark.t" "$mark"
+  else
+    : > "$mark.t" && mv "$mark.t" "$mark"
+  fi
+}
+monsize(){  # tamanho REAL do output no mango (sem cache): "L A" ou "0 0"
+  timeout 4 mmsg get all-monitors 2>/dev/null | python3 -c '
+import sys,json
+try:
+    m=json.load(sys.stdin)["monitors"]; a=[x for x in m if x.get("active")] or m
+    print(a[0]["width"], a[0]["height"])
+except Exception:
+    print("0 0")'
+}
+outsync(){  # iguala o output do mango a surface do app (wlr-output-management via wlr-randr)
+  [ "$WL" = 1 ] || return 0
+  local s m n
+  s=$(surfsz) || { olog "outsync: sem surface"; return 0; }
+  m=$(monsize)
+  olog "outsync surface=$s output=$m"
+  [ "$m" = "$s" ] && return 0
+  command -v wlr-randr >/dev/null || { olog "outsync: sem wlr-randr"; return 1; }
+  [ -n "${WAYLAND_DISPLAY:-}" ] || export WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -m1 -E '^wayland-[0-9]+$')
+  n=$(timeout 4 wlr-randr 2>/dev/null | sed -n '1s/ .*//p')
+  [ -n "$n" ] || { olog "outsync: wlr-randr nao listou output"; return 1; }
+  set -- $s
+  olog "wlr-randr --output $n --custom-mode ${1}x${2}: $(timeout 4 wlr-randr --output "$n" --custom-mode "${1}x${2}" 2>&1)"
+}
+orient(){ outsync; wallset; }
+orientwatch(){  # mantem o output do mango igual a surface do app; troca o wallpaper quando ela muda
+  [ "$WL" = 1 ] || return 0
+  local a b last cur fast=0 t
+  while :; do
+    a= b=; read -r a b < "$SURF" 2>/dev/null; cur="$a $b"
+    # confere o tamanho REAL em toda volta, nao so quando o arquivo muda: girar e voltar
+    # enquanto o wallpaper era trocado deixava o output no tamanho antigo (tela congelada)
+    outsync
+    if [ "$cur" != "$last" ]; then
+      last=$cur; fast=3; olog "surface mudou: $cur"
+      wallset
+    fi
+    t=5; [ "$fast" -gt 0 ] && { t=1; fast=$((fast - 1)); }
+    if command -v inotifywait >/dev/null; then inotifywait -qq -t "$t" -e moved_to -e create -e close_write "${SURF%/*}" 2>/dev/null; else sleep "$t"; fi
+  done
+}
+wallcache(){
+  local g a b f
+  g=$(screen); set -- $g
+  [ "${1:-0}" -gt 0 ] || return; a=$(( $1 > $2 ? $1 : $2 )); b=$(( $1 > $2 ? $2 : $1 ))
+  for f in "$HOME"/.config/wallpapers-v/*.{jpg,jpeg,png}; do [ -f "$f" ] && wallimg "$f" "$b" "$a" >/dev/null; done
+  for f in "$HOME"/.config/wallpapers-h/*.{jpg,jpeg,png}; do [ -f "$f" ] && wallimg "$f" "$a" "$b" >/dev/null; done
+}
+
+wallsearch(){  # wallsearch <termo> -> JSON: resultados SFW com miniaturas locais
+  local q="$*"
+  [ -n "$q" ] || { echo '[]'; return; }
+  mkdir -p "$C/thumbs"
+  python3 - "$q" "$C/thumbs" <<'PY'
+import json, os, sys
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+q, thumbs = sys.argv[1], sys.argv[2]
+UA = {"User-Agent": "tx-home/1.0 (Termux; wallpaper picker)"}
+url = ("https://wallhaven.cc/api/v1/search?q=%s&sorting=relevance&categories=111"
+       "&purity=100&atleast=1080x1080&page=1" % quote(q))
+try:
+    data = json.load(urlopen(Request(url, headers=UA), timeout=25)).get("data", [])
+except Exception:
+    print("[]"); raise SystemExit
+
+itens = []
+for it in data:
+    if it.get("dimension_x", 0) < 1080 or it.get("dimension_y", 0) < 1080:
+        continue
+    itens.append({
+        "id": it["id"], "file": it["path"], "w": it["dimension_x"], "h": it["dimension_y"],
+        "res": it["resolution"], "thumb": os.path.join(thumbs, it["id"] + ".jpg"),
+        "thumb_url": it["thumbs"]["large"],
+    })
+    if len(itens) >= 18:
+        break
+
+def baixar(it):
+    p = it["thumb"]
+    if os.path.exists(p):
+        return p
+    try:
+        with urlopen(Request(it["thumb_url"], headers=UA), timeout=20) as r, open(p + ".t", "wb") as f:
+            f.write(r.read())
+        os.replace(p + ".t", p)
+        return p
+    except Exception:
+        try: os.unlink(p + ".t")
+        except OSError: pass
+        return None
+
+with ThreadPoolExecutor(max_workers=6) as ex:
+    caminhos = list(ex.map(baixar, itens))
+print(json.dumps([{k: v for k, v in it.items() if k != "thumb_url"}
+                  for it, c in zip(itens, caminhos) if c]))
+PY
+}
+
+walldl(){  # walldl <url> <id> [larg] [alt] -> baixa e guarda em wallpapers-v/h
+  local url=$1 id=$2 t="$C/thumbs/dl-$2"
+  case $id in ''|*[!A-Za-z0-9]*) echo "id invalido" >&2; return 1;; esac
+  local ext=jpg; case $url in *.png*) ext=png;; esac
+  curl -fL --max-time 120 -A 'tx-home/1.0' -o "$t.$ext" "$url" || { rm -f "$t.$ext"; echo "falhou" >&2; return 1; }
+  local rw rh
+  read -r rw rh < <( (command -v magick || command -v identify) >/dev/null 2>&1 && \
+    { command -v magick >/dev/null && magick identify -format '%w %h' "$t.$ext" 2>/dev/null || identify -format '%w %h' "$t.$ext" 2>/dev/null; } )
+  if [ -z "${rw:-}" ] || [ -z "${rh:-}" ]; then rm -f "$t.$ext"; echo "imagem invalida" >&2; return 1; fi
+  local dir="$HOME/.config/wallpapers-h"
+  [ "$rh" -gt "$rw" ] && dir="$HOME/.config/wallpapers-v"
+  mkdir -p "$dir"
+  mv "$t.$ext" "$dir/wallhaven-$id.$ext"
+  echo "$dir/wallhaven-$id.$ext"
+}
+
+# ---- barra / sessão ----
+tags(){
+  local s; s=$(sig)
+  [ -n "$s" ] || { echo '{}'; return; }
+  MANGO_INSTANCE_SIGNATURE="$s" timeout 4 mmsg get all-tags 2>/dev/null || echo '{}'
+}
+view(){
+  kbdhide
+  local s n; s=$(sig)
+  [ -n "$s" ] || return 0
+  n=$1; [ "$n" = "view" ] && n=$2
+  MANGO_INSTANCE_SIGNATURE="$s" timeout 3 mmsg dispatch view,"$n",0 >/dev/null 2>&1
+}
+dispatch(){
+  local s; s=$(sig)
+  [ -n "$s" ] || return 0
+  [ "$1" = "dispatch" ] && shift
+  local o rc; o=$(MANGO_INSTANCE_SIGNATURE="$s" timeout 3 mmsg dispatch "$@" 2>&1); rc=$?
+  mkdir -p "$HOME/.cache/lornowo"; echo "$(date +%T) rc=$rc dispatch $* :: $o" >> "$HOME/.cache/lornowo/dispatch.log"
+  [ "$(stat -c %s "$HOME/.cache/lornowo/dispatch.log" 2>/dev/null || echo 0)" -gt 50000 ] && tail -n 50 "$HOME/.cache/lornowo/dispatch.log" > "$HOME/.cache/lornowo/dispatch.log.t" && mv "$HOME/.cache/lornowo/dispatch.log.t" "$HOME/.cache/lornowo/dispatch.log"
+  return $rc
+}
+
+bar_start(){
+  [ "$WL" = 1 ] || return 0
+  [ -e "$C/safe" ] && export LORNOWO_SAFE=1   # tx-supervise: modo seguro = barra minima
+  pgrep -f 'quickshell -c lornowo' >/dev/null && return
+  mkdir -p "$HOME/.cache/lornowo"; cd "$HOME"
+  env QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software \
+    setsid -f quickshell -c lornowo </dev/null >"$HOME/.cache/lornowo/qs.log" 2>&1
+}
+reload_mango(){
+  [ "$WL" = 1 ] && [ -n "$(sig)" ] || return 0
+  MANGO_INSTANCE_SIGNATURE="$(sig)" timeout 5 mmsg dispatch reload_config >/dev/null 2>&1
+}
+closeall(){
+  [ "$WL" = 1 ] || return 0
+  MANGO_INSTANCE_SIGNATURE="$(sig)" timeout 5 mmsg get all-clients 2>/dev/null | python3 -c '
+import sys,json
+try:
+  for c in json.load(sys.stdin).get("clients",[]):
+      print(c["id"])
+except Exception: pass' | while read -r id; do
+    [ -n "$id" ] && MANGO_INSTANCE_SIGNATURE="$(sig)" timeout 3 mmsg dispatch killclient client,"$id" >/dev/null 2>&1
+  done
+}
+# ---- gestos (o app tx-home escreve "up|down|left|right" em gesture.fifo; ver TouchRouter) ----
+GLOG="$HOME/.cache/lornowo/gesture.log"
+glog(){ [ -n "${LORNOWO_DEBUG:-}" ] && echo "$(date +%T) $*" >> "$GLOG"; return 0; }
+clients(){  # janelas abertas em JSON [{id,title,app,tag,icon}] (o overlay do Quickshell le isto)
+  local s; s=$(sig); [ -n "$s" ] || { echo '[]'; return; }
+  MANGO_INSTANCE_SIGNATURE="$s" timeout 4 mmsg get all-clients 2>/dev/null | RAW="$C/clients.raw" DBG="${LORNOWO_DEBUG:-}" \
+    ICONES="$HOME/.local/bin/icones" python3 -c '
+import sys, os, json
+from importlib.machinery import SourceFileLoader
+sys.dont_write_bytecode = True
+icones = SourceFileLoader("icones", os.environ["ICONES"]).load_module()
+t = sys.stdin.read()
+if os.environ.get("DBG"):
+    open(os.environ["RAW"], "w").write(t)
+try:
+    j = json.loads(t)
+    cs = j if isinstance(j, list) else j.get("clients", [])
+except Exception:
+    cs = []
+out = []
+for c in cs:
+    app = str(c.get("app_id") or c.get("appid") or c.get("class") or "")
+    title = str(c.get("title") or app or "janela")
+    if title in ("lornowo-painel", "lornowo-bar") or app in ("lornowo-painel", "lornowo-bar"): continue
+    icon = icones.do_app(app) if app else ""
+    tag = c.get("tag", c.get("tags", ""))
+    out.append({"id": c.get("id"), "title": title, "app": app, "icon": icon, "tag": tag if isinstance(tag, (int, str)) else ""})
+print(json.dumps(out))'
+}
+focusedid(){
+  local s; s=$(sig); [ -n "$s" ] || return 1
+  MANGO_INSTANCE_SIGNATURE="$s" timeout 3 mmsg get focusing-client 2>/dev/null | python3 -c '
+import sys, json
+try:
+    j = json.load(sys.stdin); j = j.get("client", j) if isinstance(j, dict) else {}
+    print(j.get("id", ""))
+except Exception: pass'
+}
+curtag(){  # "atual total" (tags 1..N do monitor ativo)
+  tags | python3 -c '
+import sys, json
+try:
+    j = json.load(sys.stdin); l = j.get("all_tags") or j.get("tags") or []
+    t = l[0]["tags"] if l and "tags" in l[0] else l
+    a = [x["index"] for x in t if x.get("is_active") or x.get("active")]
+    print(a[0] if a else 1, max(x["index"] for x in t))
+except Exception: print("1 1")'
+}
+close(){ dispatch killclient client,"$1"; }
+focus(){  # focus <id> [tag]: vai para a tag da janela e foca
+  local id=$1 tg=${2:-}
+  case $tg in ''|*[!0-9]*) ;; *) kbdhide; dispatch view,"$tg",0;; esac
+  dispatch focusid,"$id" || dispatch focusid client,"$id"
+}
+gclose(){ local id; id=$(focusedid); glog "gclose id=$id"; if [ -n "$id" ]; then close "$id"; else dispatch killclient; fi; }
+wsrel(){  # wsrel -1|1: workspace anterior/proximo (sem dar a volta)
+  local c n t; read -r c n < <(curtag); t=$(( c + $1 ))
+  [ "$t" -ge 1 ] && [ "$t" -le "$n" ] || { glog "wsrel: $c -> $t fora de 1..$n"; return 0; }
+  kbdhide; dispatch view,"$t",0
+}
+gmove(){  # gmove -1|1: manda a janela focada para o workspace vizinho e acompanha
+  local c n t; read -r c n < <(curtag); t=$(( c + $1 ))
+  [ "$t" -ge 1 ] && [ "$t" -le "$n" ] || { glog "gmove: $c -> $t fora de 1..$n"; return 0; }
+  glog "gmove $c -> $t"
+  kbdhide; dispatch tagsilent,"$t",0 && dispatch view,"$t",0
+}
+overview(){ timeout 3 quickshell ipc -c tx call panel visao >/dev/null 2>&1; }
+gacao(){  # gacao <ação>: o que o gesto faz (Configurações > Gestos grava g_up/g_down/g_left/g_right)
+  case $1 in
+    fechar) gclose;;
+    overview) overview;;
+    lanterna) torch;;
+    captura) "$HOME/.local/bin/captura" print >/dev/null 2>&1 &;;
+    tela_cheia) dispatch togglefullscreen;;
+    flutuar) dispatch togglefloating;;
+    ws_prox) wsrel 1;;
+    ws_ant) wsrel -1;;
+    mover_prox) gmove 1;;
+    mover_ant) gmove -1;;
+    painel|apps|notif|tarefas|terminal|teclado|config) timeout 3 quickshell ipc -c tx call panel "$1" >/dev/null 2>&1;;
+    *) ;;   # nenhum
+  esac
+}
+gesturewatch(){  # bloqueia lendo o FIFO (sem polling): zero custo parado
+  local f="$PREFIX/var/run/tx-home/gesture.fifo" g
+  [ -p "$f" ] || { mkdir -p "${f%/*}"; mkfifo "$f"; }
+  exec 3<>"$f"
+  local n="" a b
+  while :; do
+    if [ -n "$n" ]; then g=$n; n=""; else read -r g <&3 || break; fi
+    glog "gesto $g"
+    case $g in up|down|left|right) ;; *) continue;; esac
+    a=$("$HOME/.local/bin/visual" get "g_$g"); b=$("$HOME/.local/bin/visual" get "g_${g}2")
+    # só espera o segundo deslize se houver ação dupla nessa direção
+    if [ -n "$b" ] && [ "$b" != nenhum ] && read -r -t 0.7 n <&3 && [ "$n" = "$g" ]; then a=$b; n=""; fi
+    gacao "$a"
+  done
+}
+
+supervised(){ local p; p=$(cat "$HOME/.cache/lornowo/supervise.pid" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+boot(){
+  [ "$WL" = 1 ] || { echo "lornowoctl boot: sem sessao do mango" >&2; return 1; }
+  say_timing "boot-start"
+  for p in $(pgrep -f "bash .*lornowoctl boot"); do
+    [ "$p" = "$$" ] && continue
+    # não mata a própria subshell do $( ): ela também tem o mesmo argv
+    [ "$(awk '{print $4}' "/proc/$p/stat" 2>/dev/null)" = "$$" ] && continue
+    kill "$p" 2>/dev/null
+  done
+  # barramento de sessão: o Quickshell usa para notificações/MPRIS
+  mkdir -p "$HOME/.cache"
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$HOME/.cache/lornowo-bus"
+  pgrep -f 'dbus-daemon.*lornowo-bus' >/dev/null 2>&1 || {
+    rm -f "$HOME/.cache/lornowo-bus"
+    dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork 2>/dev/null
+  }
+  say_timing "boot-dbus"
+  bar_start   # P2: a barra aparece antes de gerar tema/efeitos
+  say_timing "boot-barra"
+  pkill -f 'lornowoctl orientwatch' 2>/dev/null
+  setsid -f lornowoctl orientwatch </dev/null >/dev/null 2>&1
+  pkill -f 'lornowoctl gesturewatch' 2>/dev/null
+  setsid -f lornowoctl gesturewatch </dev/null >/dev/null 2>&1
+  supervised || setsid -f tx-supervise </dev/null >/dev/null 2>&1
+  pkill -f 'wl-paste.*clip' 2>/dev/null
+  setsid -f clip watch </dev/null >/dev/null 2>&1
+  tema gen 2>/dev/null
+"$HOME/.local/bin/tx-pulse" >/dev/null 2>&1 &
+  setsid -f "$HOME/.local/bin/mp4gif" --watch </dev/null >/dev/null 2>&1
+  say_timing "boot-pulse"
+  pgrep -f notif-mirror >/dev/null || nohup notif-mirror </dev/null >/dev/null 2>&1 &
+  say_timing "boot-mango"
+  visual apply 2>/dev/null
+  reload_mango
+  wallset
+  kbd_auto && kbd_start hidden   # modo auto: o teclado fica de pe, escondido, e aparece ao focar um campo
+  old=$(screen)
+  while sleep 3; do
+    # o compositor morreu (ou foi reiniciado): sai e deixa o próximo mango
+    # rodar o exec_once de novo, em vez de tentar subir a barra sem display
+    pgrep -f "${PREFIX:-/data/data/com.termux/files/usr}/lib/mango-termux/mango" >/dev/null 2>&1 || exit 0
+    supervised || bar_start   # com o tx-supervise rodando, ele cuida do backoff da barra
+    r=$(screen)
+    if [ -n "$old" ] && [ "$r" != "$old" ]; then wallset; kbdreload; fi
+    old=$r
+  done
+  say_timing "boot-done"
+}
+
+case $1 in
+  boot|wallset|monsize|surfsz|outsync|orient|orientwatch|wallcache|wallsearch|walldl|apps|launch|bat|sys|weather|wifi|radios|radio|cidade|vol|bri|vibrar|toggles|torch|touchmode|volstep|kbd|kbdshow|kbdhide|kbdreload|kbdauto|kbdteste|closeall|reload|tags|view|dispatch|clients|focus|close|wsrel|gmove|gclose|gesturewatch|gacao|wallanim|wallposter|wallnext|wallanimado|overview|curtag|focusedid|bar_start|kbd_start) "$@";;
+  *) echo "uso: lornowoctl <comando>";;
+esac
