@@ -46,7 +46,7 @@ Singleton {
   readonly property var gestoAcoes: [
     { t: "workspace anterior", v: "ws_ant" }, { t: "workspace seguinte", v: "ws_prox" }, { t: "menu de apps", v: "apps" },
     { t: "painel", v: "painel" }, { t: "trocar de app", v: "visao" }, { t: "notificações", v: "notif" }, { t: "teclado", v: "teclado" }, { t: "terminal", v: "terminal" },
-    { t: "fechar janela", v: "fechar" }, { t: "bloquear", v: "bloquear" }, { t: "voltar ao Android", v: "sair" }, { t: "nenhuma", v: "nenhum" }]
+    { t: "fechar janela", v: "fechar" }, { t: "bloquear", v: "bloquear" }, { t: "menu de energia", v: "energia" }, { t: "voltar ao Android", v: "sair" }, { t: "nenhuma", v: "nenhum" }]
 
   readonly property var lista: [
     // ---- barra ----
@@ -99,6 +99,7 @@ Singleton {
     s("comp", "espaço entre janelas", "i3_gaps", 0, 30, 1, " px", "gaps"),
     s("comp", "espaço externo", "i3_ext", 0, 40, 2, " px", "gaps"),
     // ---- gestos ----
+    o("gestos", "deslizar da borda de cima", "ge_cima", gestoAcoes),
     o("gestos", "deslizar da borda esquerda", "ge_esq", gestoAcoes),
     o("gestos", "deslizar da borda direita", "ge_dir", gestoAcoes),
     o("gestos", "deslizar da borda de baixo", "ge_baixo", gestoAcoes),

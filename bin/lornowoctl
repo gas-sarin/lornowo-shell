@@ -97,11 +97,61 @@ wallset(){
   mkdir -p "$HOME/.cache/lornowo"; printf '%s\n' "$f" > "$HOME/.cache/lornowo/wallpaper"
 }
 wallnext(){
-  local f; f=$(find -L "$HOME/.config/wallpapers-v" -maxdepth 1 -type f 2>/dev/null | shuf -n1)
+  local f; f=$(find -L "$HOME/wallpapers/wallpapers-v" -maxdepth 1 -type f 2>/dev/null | shuf -n1)
   [ -n "$f" ] || return 0
   mkdir -p "$HOME/.config/lornowo"; echo "$f" > "$HOME/.config/lornowo/wall-v"; wallset
 }
-wallanim(){ find -L "$HOME/.config/$1" -maxdepth 1 -type f \( -iname '*.gif' -o -iname '*.mp4' -o -iname '*.webm' \) -printf '%p\t-\n' 2>/dev/null; }
+wallanim(){  # animados e suas miniaturas: caminho<TAB>miniatura
+  local c="$HOME/.cache/lornowo/thumbs" f t; mkdir -p "$c"
+  find -L "$HOME/wallpapers/$1" -maxdepth 1 -type f \( -iname '*.gif' -o -iname '*.mp4' -o -iname '*.webm' \) 2>/dev/null |
+  while IFS= read -r f; do
+    t="$c/${f##*/}.jpg"
+    [ -s "$t" ] || ffmpeg -nostdin -loglevel error -y -i "$f" -frames:v 1 -vf scale=360:-1 "$t" 2>/dev/null
+    [ -s "$t" ] && printf '%s\t%s\n' "$f" "$t" || printf '%s\t-\n' "$f"
+  done
+}
+
+# ---- menu de apps (le os .desktop) ----
+apps(){ mkdir -p "$HOME/.cache/lornowo"; python3 - <<'PY' > "$HOME/.cache/lornowo/apps.all"
+import configparser, glob, os, re
+home = os.path.expanduser("~")
+vistos, saida = set(), []
+def icone(n):
+    if not n: return ""
+    if n.startswith("/"): return n if os.path.exists(n) else ""
+    for p in ("hicolor/scalable/apps/%s.svg", "hicolor/128x128/apps/%s.png", "hicolor/96x96/apps/%s.png",
+              "hicolor/64x64/apps/%s.png", "hicolor/48x48/apps/%s.png", "Adwaita/scalable/apps/%s.svg"):
+        c = "/usr/share/icons/" + p % n
+        if os.path.exists(c): return c
+    c = "/usr/share/pixmaps/%s.png" % n
+    return c if os.path.exists(c) else ""
+for d in (home + "/.local/share/applications", "/usr/share/applications"):
+    for f in glob.glob(d + "/*.desktop"):
+        b = os.path.basename(f)
+        if b in vistos: continue
+        vistos.add(b)
+        c = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            c.read(f, encoding="utf-8"); e = c["Desktop Entry"]
+        except Exception:
+            continue
+        if e.get("NoDisplay") == "true" or e.get("Hidden") == "true" or e.get("Type") != "Application": continue
+        cmd = re.sub(r"\s*%[a-zA-Z]", "", e.get("Exec", ""))
+        if not cmd: continue
+        if e.get("Terminal") == "true": cmd = "foot " + cmd
+        saida.append((e.get("Name[pt_BR]") or e.get("Name", b), cmd, icone(e.get("Icon", ""))))
+for l in sorted(saida, key=lambda x: x[0].lower()):
+    print("\t".join(x.replace("\t", " ") for x in l))
+PY
+}
+abrir_app(){  # launch <nome> <comando>
+  local r="$HOME/.cache/lornowo/recent"; { echo "$1"; grep -vxF "$1" "$r" 2>/dev/null; } | head -8 > "$r.new" && mv "$r.new" "$r"
+  setsid -f sh -c "$2" >/dev/null 2>&1
+}
+
+# ---- energia: o abrir.sh faz o reinicio/desligamento depois de devolver o Android ----
+energia(){ quickshell -c lornowo ipc call energia abrir >/dev/null 2>&1; }
+fim_sessao(){ echo "$1" > /tmp/lornowo-fim; disp "hl.dsp.exit()"; }
 
 # ---- acoes dos gestos e dos botoes ----
 acao(){
@@ -116,6 +166,7 @@ acao(){
     fechar) disp 'hl.dsp.window.close()';;
     bloquear) quickshell -c lornowo ipc call bloqueio trancar >/dev/null 2>&1;;
     sair) disp 'hl.dsp.exit()';;
+    energia) energia;;
   esac
 }
 trancado(){ [ -f /tmp/lornowo-trancado ] && pgrep -x quickshell >/dev/null; }
@@ -151,6 +202,7 @@ print(json.dumps([{"id": w["address"], "tag": w["workspace"]["id"], "app": w["cl
 }
 
 botao(){  # botao <vol_mais|vol_menos|power>: acao de segurar, escolhida nos ajustes
+  [ "$1" = power ] && : > /tmp/lornowo-longo   # o soltar do power nao deve bloquear depois
   local a; a=$(visual get "bt_$1" 2>/dev/null)
   # saida de emergencia: sem a barra rodando, segurar volume menos sempre volta ao Android
   [ "$1" = vol_menos ] && ! pgrep -x quickshell >/dev/null && a=sair
@@ -160,6 +212,7 @@ apagar(){ local v; v=$(le $BL/brightness); [ "${v:-0}" -gt 0 ] && { echo "$v" > 
 
 # ---- tela ----
 tela(){  # botao power: apaga e tranca; de novo, acende
+  [ -f /tmp/lornowo-longo ] && { rm -f /tmp/lornowo-longo; return 0; }
   local atual; atual=$(le $BL/brightness)
   if [ "${atual:-0}" -gt 0 ]; then
     echo "$atual" > /tmp/brilho
@@ -198,6 +251,9 @@ case $1 in
   wallanim) wallanim "$2";;
   acao) acao "$2";;
   gesto3) acao "$(visual get "ge3_$2")";;
+  apps) apps;;
+  launch) abrir_app "$2" "$3";;
+  reiniciar|desligar) fim_sessao "$1";;
   estado) estado "$2";;
   clients) clients;;
   focus) disp "hl.dsp.focus({ window = \"address:$2\" })";;

@@ -11,6 +11,7 @@ import Qt.labs.folderlistmodel
 ShellRoot {
   Bloqueio { }   // tela de bloqueio (lornowoctl tela)
   Gestos { }     // deslizes a partir das bordas
+  Energia { }    // menu de desligar
 PanelWindow {
   id: bar
 
@@ -503,7 +504,7 @@ PanelWindow {
         tira.anim = m } } }
     height: alt; orientation: ListView.Horizontal; spacing: 10; clip: true
     model: FolderListModel {
-      folder: "file://" + Quickshell.env("HOME") + "/.config/" + tira.pasta
+      folder: "file://" + Quickshell.env("HOME") + "/wallpapers/" + tira.pasta
       nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.webp", "*.apng", "*.mp4", "*.webm", "*.mkv", "*.mov"]; showDirs: false
     }
     delegate: Rectangle {

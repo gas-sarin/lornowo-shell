@@ -28,6 +28,7 @@ Scope {
             }
         }
     }
+    Borda { acao: Visual.ge_cima; dy: 1; anchors { left: true; right: true; top: true } implicitHeight: Visual.ge_larg }
     Borda { acao: Visual.ge_esq; dx: 1; anchors { left: true; top: true; bottom: true } implicitWidth: Visual.ge_larg }
     Borda { acao: Visual.ge_dir; dx: -1; anchors { right: true; top: true; bottom: true } implicitWidth: Visual.ge_larg }
     Borda { acao: Visual.ge_baixo; dy: -1; anchors { left: true; right: true; bottom: true } implicitHeight: Visual.ge_larg }
