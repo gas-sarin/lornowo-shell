@@ -9,6 +9,7 @@ import QtQml.Models
 import Qt.labs.folderlistmodel
 
 ShellRoot {
+  Bloqueio { }   // tela de bloqueio (lornowoctl tela)
 PanelWindow {
   id: bar
 

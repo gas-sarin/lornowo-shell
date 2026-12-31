@@ -71,6 +71,35 @@ radio(){
   esac
 }
 
+# ---- som (PulseAudio do Termux, ligado pelo abrir.sh) ----
+vol(){  # vol [mais|menos|0-100]; sem argumento, imprime o volume
+  case $1 in
+    mais)  pactl set-sink-volume @DEFAULT_SINK@ +7%;;
+    menos) pactl set-sink-volume @DEFAULT_SINK@ -7%;;
+    "")    v=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1); echo "${v%\%}" | grep . || echo 0;;
+    *)     pactl set-sink-volume @DEFAULT_SINK@ "${1%.*}%";;
+  esac
+}
+somteste(){  # toca um bipe de 1 s
+  python3 -c 'import math,struct,wave
+w=wave.open("/tmp/bipe.wav","wb");w.setnchannels(1);w.setsampwidth(2);w.setframerate(48000)
+w.writeframes(b"".join(struct.pack("<h",int(12000*math.sin(i*2*math.pi*660/48000))) for i in range(48000)))'
+  timeout 10 paplay /tmp/bipe.wav && echo "enviado" || echo "falhou: veja /data/local/tmp/pa.log"
+}
+
+# ---- tela ----
+tela(){  # botao power: apaga e tranca; de novo, acende
+  local atual; atual=$(le $BL/brightness)
+  if [ "${atual:-0}" -gt 0 ]; then
+    echo "$atual" > /tmp/brilho
+    quickshell -c lornowo ipc call bloqueio trancar >/dev/null 2>&1
+    echo 0 > $BL/brightness
+  else
+    cat /tmp/brilho 2>/dev/null > $BL/brightness || bri 60
+  fi
+}
+pin(){ mkdir -p "$HOME/.config/lornowo"; (umask 077; printf '%s' "$1" > "$HOME/.config/lornowo/pin"); [ -n "$1" ] && echo "PIN definido" || echo "PIN removido"; }
+
 # ---- janelas e teclado ----
 disp(){ hyprctl dispatch "$1" >/dev/null 2>&1; }
 tags(){
@@ -91,7 +120,9 @@ tecla(){ pkill "-$1" -x wvkbd-mobintl; }
 case $1 in
   bat|sys|wifi|redes|radios|tags) "$1";;
   bri) bri "$2";;
-  vol) [ -n "$2" ] || echo 0;;   # sem audio por enquanto
+  vol) vol "$2";;
+  somteste|tela) "$1";;
+  pin) pin "$2";;
   radio) radio "$2";;
   conectar) conectar "$2" "$3";;
   view) n=$2; [ "$n" = view ] && n=$3; disp "hl.dsp.focus({ workspace = $((n)) })";;
