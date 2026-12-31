@@ -75,7 +75,17 @@ Singleton {
   property string g_left2: "nenhum"
   property string g_right2: "nenhum"
   // bordas, botoes fisicos e tela de bloqueio
-  property int nav: 0                    // barra de 3 botoes
+  property int nav: 0                    // barra de botoes
+  property int nav_qtd: 3
+  property string nav_1: "apps"
+  property string nav_2: "visao"
+  property string nav_3: "fechar"
+  property string nav_4: "teclado"
+  property string nav_5: "painel"
+  property int nav_alt: 76
+  property int nav_ico: 30
+  property int nav_opac: 100
+  property int nav_margem: 0
   property string ge_esq: "ws_ant"
   property string ge_dir: "ws_prox"
   property string ge_baixo: "apps"
@@ -126,8 +136,8 @@ Singleton {
   property string p_toggles: "wifi,bt,lanterna,toque,dnd,terminal,config,!aviao,!dados,!teclado"
   property string p_cards: "relogio,volume,brilho,botoes,bateria,memoria,disco,!cartao_midia,!cartao_tarefas,!cartao_notif,!cartao_wifi"
   // toque e texto
-  property int vibra: 0                  // vibrar ao tocar nos botões
-  property int vibra_ms: 25
+  property int vibra: 1                  // vibrar ao tocar nos botões
+  property int vibra_ms: 60
   // teclado virtual (wvkbd): ver Configurações > Teclado. som e vibração são feitos pelo kbdfeel
   property int kb_auto: 1                // aparece sozinho ao focar um campo de texto
   property int kb_overlay: 0             // 1 = sobrepõe as janelas em vez de empurrá-las
@@ -168,7 +178,7 @@ Singleton {
 
   property var padroes: ({})             // cópia dos valores acima, para o botão de restaurar
   property bool reiniciaSeMudar: false
-  readonly property var chaves: ["pos", "alt", "ico", "cutout", "margem", "forma", "borda", "menu", "ws", "wsn", "wscor", "relogio", "clima", "bat", "esq_itens", "dir_itens", "accent", "opac", "opac_painel", "opac_apps", "term_opac", "praio", "fonte_pct", "trans", "blur", "blur_cam", "blur_rad", "blur_pass", "blur_eco", "anim", "curva", "transp", "c_anim", "c_open", "c_odir", "c_close", "c_cdir", "c_dopen", "c_dclose", "c_dtag", "c_dmove", "c_move", "c_raio", "c_sombra", "c_fade", "c_inativa", "c_dim", "i3_borda", "i3_gaps", "i3_ext", "g_up", "g_down", "g_left", "g_right", "g_up2", "g_down2", "g_left2", "g_right2", "notif_pos", "notif_seg", "notif_max", "notif_urg", "dnd", "wp_trans", "wp_dur", "wpanim", "wp_pausa", "wp_auto", "painel", "p_lado", "p_rotulos", "p_colunas", "p_altura", "p_gap", "p_cartao_opac", "p_cartao_raio", "p_cartao_borda", "p_aba_ini", "p_abas", "p_toggles", "p_cards", "vibra", "vibra_ms", "kb_auto", "kb_overlay", "kb_altura", "kb_fonte", "kb_opac", "kb_vibra", "kb_vibra_ms", "kb_som", "kb_som_tipo", "kb_vol", "kb_vao", "kb_altura_l", "kb_fonte_l", "kb_opac_l", "kb_overlay_l", "apps_larg", "apps_alt", "apps_col", "apps_icone", "negrito", "relogio_data", "notif_larg", "notif_raio", "notif_opac", "cap_fotos", "cap_videos", "cap_espera", "cap_barra", "cap_copiar", "cap_audio", "cap_fps", "cap_crf", "cap_ext", "bat_modo", "bat_auto_eco", "bat_auto_super", "bat_aviso", "ge_cima", "ge3_cima", "ge3_baixo", "lk_tentativas", "lk_espera", "lk_economia", "nav", "ge_esq", "ge_dir", "ge_baixo", "ge_larg", "ge_dist", "bt_vol_mais", "bt_vol_menos", "bt_power", "lk_formato", "lk_data", "lk_apaga", "lk_tam"]
+  readonly property var chaves: ["pos", "alt", "ico", "cutout", "margem", "forma", "borda", "menu", "ws", "wsn", "wscor", "relogio", "clima", "bat", "esq_itens", "dir_itens", "accent", "opac", "opac_painel", "opac_apps", "term_opac", "praio", "fonte_pct", "trans", "blur", "blur_cam", "blur_rad", "blur_pass", "blur_eco", "anim", "curva", "transp", "c_anim", "c_open", "c_odir", "c_close", "c_cdir", "c_dopen", "c_dclose", "c_dtag", "c_dmove", "c_move", "c_raio", "c_sombra", "c_fade", "c_inativa", "c_dim", "i3_borda", "i3_gaps", "i3_ext", "g_up", "g_down", "g_left", "g_right", "g_up2", "g_down2", "g_left2", "g_right2", "notif_pos", "notif_seg", "notif_max", "notif_urg", "dnd", "wp_trans", "wp_dur", "wpanim", "wp_pausa", "wp_auto", "painel", "p_lado", "p_rotulos", "p_colunas", "p_altura", "p_gap", "p_cartao_opac", "p_cartao_raio", "p_cartao_borda", "p_aba_ini", "p_abas", "p_toggles", "p_cards", "vibra", "vibra_ms", "kb_auto", "kb_overlay", "kb_altura", "kb_fonte", "kb_opac", "kb_vibra", "kb_vibra_ms", "kb_som", "kb_som_tipo", "kb_vol", "kb_vao", "kb_altura_l", "kb_fonte_l", "kb_opac_l", "kb_overlay_l", "apps_larg", "apps_alt", "apps_col", "apps_icone", "negrito", "relogio_data", "notif_larg", "notif_raio", "notif_opac", "cap_fotos", "cap_videos", "cap_espera", "cap_barra", "cap_copiar", "cap_audio", "cap_fps", "cap_crf", "cap_ext", "bat_modo", "bat_auto_eco", "bat_auto_super", "bat_aviso", "ge_cima", "ge3_cima", "ge3_baixo", "lk_tentativas", "lk_espera", "lk_economia", "nav", "nav_qtd", "nav_1", "nav_2", "nav_3", "nav_4", "nav_5", "nav_alt", "nav_ico", "nav_opac", "nav_margem", "ge_esq", "ge_dir", "ge_baixo", "ge_larg", "ge_dist", "bt_vol_mais", "bt_vol_menos", "bt_power", "lk_formato", "lk_data", "lk_apaga", "lk_tam"]
   Component.onCompleted: {
     var p = {}
     chaves.forEach(function (k) { p[k] = v[k] })

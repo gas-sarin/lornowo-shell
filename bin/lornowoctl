@@ -168,6 +168,7 @@ acao(){
     bloquear) quickshell -c lornowo ipc call bloqueio trancar >/dev/null 2>&1;;
     sair) disp 'hl.dsp.exit()';;
     energia) energia;;
+    temporizador) quickshell -c lornowo ipc call timer abrir >/dev/null 2>&1;;
   esac
 }
 # pergunta a tela de bloqueio (o Quickshell nao avisa quando destranca, entao nada de arquivo)
@@ -233,7 +234,8 @@ apagar(){ local v; v=$(le $BL/brightness); [ "${v:-0}" -gt 0 ] && { reg apagar; 
 vibrar(){  # vibrar [ms]
   local d=${SYS:-/sys}/class/leds/vibrator n=${1:-25}
   case $n in *[!0-9]*) n=25;; esac
-  { echo "$n" > $d/duration && echo 1 > $d/activate; } 2>/dev/null
+  [ "$n" -lt 40 ] && n=40   # abaixo disso o motor nem gira
+  { echo 1 > $d/state; echo "$n" > $d/duration; echo 1 > $d/activate; } 2>/dev/null
 }
 # registro dos acionamentos da tela, para achar apagadas fora de hora
 reg(){ echo "$(date +%T.%3N) $* brilho=$(le $BL/brightness)" >> /tmp/lornowo-tela.log; }

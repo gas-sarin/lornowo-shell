@@ -13,7 +13,8 @@ ShellRoot {
   Gestos { }     // deslizes a partir das bordas
   Energia { }    // menu de desligar
   Bateria { }    // modos de energia e aviso
-  Navegacao { }  // barra de 3 botoes (opcional)
+  Navegacao { }  // barra de botoes (opcional)
+  Temporizador { }
 PanelWindow {
   id: bar
 
@@ -892,7 +893,7 @@ PanelWindow {
     function barra(v: int): void { bar.semBarra = v === 0 }
     function visao(): void { if (bar.visaoAberta) bar.visaoAberta = false; else pJan.running = true }
     function visaoFechar(): void { bar.visaoAberta = false }
-    function apps(): void { bar.aberto = false; bar.appsAberto = true }
+    function apps(): void { bar.aberto = false; bar.appsAberto = !bar.appsAberto }
     function fechar(): void { bar.aberto = false; bar.appsAberto = false }
     function config(): void { bar.mostrar("config") }
     function tema(): void { Tema.recarregar() }
@@ -1760,6 +1761,16 @@ PanelWindow {
       }
     }
   }
+  }
+
+  PanelWindow {                        // toque fora fecha o painel e o menu de apps
+    WlrLayershell.namespace: "lornowo-fora"
+    WlrLayershell.layer: WlrLayer.Top
+    anchors { top: true; bottom: true; left: true; right: true }
+    exclusiveZone: 0                   // nao cobre as barras nem o teclado
+    visible: bar.aberto || bar.appsAberto
+    color: "transparent"
+    MouseArea { anchors.fill: parent; onClicked: { bar.aberto = false; bar.appsAberto = false } }
   }
 
   PanelWindow {                        // menu de apps: layer-shell com foco de teclado

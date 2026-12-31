@@ -47,7 +47,7 @@ Singleton {
   readonly property var gestoAcoes: [
     { t: "workspace anterior", v: "ws_ant" }, { t: "workspace seguinte", v: "ws_prox" }, { t: "menu de apps", v: "apps" },
     { t: "painel", v: "painel" }, { t: "trocar de app", v: "visao" }, { t: "notificações", v: "notif" }, { t: "teclado", v: "teclado" }, { t: "terminal", v: "terminal" },
-    { t: "fechar janela", v: "fechar" }, { t: "bloquear", v: "bloquear" }, { t: "menu de energia", v: "energia" }, { t: "voltar ao Android", v: "sair" }, { t: "nenhuma", v: "nenhum" }]
+    { t: "fechar janela", v: "fechar" }, { t: "bloquear", v: "bloquear" }, { t: "menu de energia", v: "energia" }, { t: "temporizador", v: "temporizador" }, { t: "voltar ao Android", v: "sair" }, { t: "nenhuma", v: "nenhum" }]
 
   readonly property var lista: [
     // ---- barra ----
@@ -106,7 +106,17 @@ Singleton {
     o("gestos", "deslizar da borda de baixo", "ge_baixo", gestoAcoes),
     s("gestos", "largura da borda sensível", "ge_larg", 8, 40, 2, " px"),
     s("gestos", "distância para disparar", "ge_dist", 30, 200, 10, " px"),
-    o("gestos", "barra de 3 botões", "nav", [{ t: "sim", v: 1 }, { t: "não", v: 0 }], "navegacao dock"),
+    o("gestos", "barra de botões", "nav", [{ t: "sim", v: 1 }, { t: "não", v: 0 }], "navegacao dock"),
+    o("gestos", "botões: quantidade", "nav_qtd", [{ t: "3", v: 3 }, { t: "4", v: 4 }, { t: "5", v: 5 }], "barra navegacao"),
+    o("gestos", "botões: 1º botão", "nav_1", gestoAcoes, "barra navegacao"),
+    o("gestos", "botões: 2º botão", "nav_2", gestoAcoes, "barra navegacao"),
+    o("gestos", "botões: 3º botão", "nav_3", gestoAcoes, "barra navegacao"),
+    o("gestos", "botões: 4º botão", "nav_4", gestoAcoes, "barra navegacao"),
+    o("gestos", "botões: 5º botão", "nav_5", gestoAcoes, "barra navegacao"),
+    s("gestos", "botões: altura", "nav_alt", 56, 112, 4, " px"),
+    s("gestos", "botões: tamanho do ícone", "nav_ico", 20, 48, 2, " px"),
+    s("gestos", "botões: opacidade do fundo", "nav_opac", 0, 100, 10, "%"),
+    s("gestos", "botões: flutuar (margem)", "nav_margem", 0, 40, 4, " px"),
     o("gestos", "3 dedos para cima", "ge3_cima", gestoAcoes),
     o("gestos", "3 dedos para baixo", "ge3_baixo", gestoAcoes),
     o("gestos", "segurar volume mais", "bt_vol_mais", gestoAcoes, "botao fisico"),
@@ -151,7 +161,7 @@ Singleton {
     s("painel", "menu de apps: tamanho do ícone", "apps_icone", 36, 80, 4, " px", "grade"),
     // ---- toque e texto ----
     o("toque", "vibrar ao tocar nos botões", "vibra", sn, "haptico feedback"),
-    s("toque", "duração da vibração", "vibra_ms", 10, 80, 5, " ms", "haptico"),
+    s("toque", "duração da vibração", "vibra_ms", 40, 200, 10, " ms", "haptico"),
     o("toque", "texto em negrito", "negrito", sn, "fonte letra peso"),
     // ---- teclado (wvkbd) ----
     o("teclado", "mostrar e esconder sozinho ao focar um campo de texto", "kb_auto", sn, "automatico auto foco input method"),
