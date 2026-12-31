@@ -13,6 +13,7 @@ ShellRoot {
   Gestos { }     // deslizes a partir das bordas
   Energia { }    // menu de desligar
   Bateria { }    // modos de energia e aviso
+  Navegacao { }  // barra de 3 botoes (opcional)
 PanelWindow {
   id: bar
 

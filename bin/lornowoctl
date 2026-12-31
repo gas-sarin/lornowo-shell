@@ -157,6 +157,7 @@ fim_sessao(){ echo "$1" > /tmp/lornowo-fim; disp "hl.dsp.exit()"; }
 acao(){
   local q="quickshell -c lornowo ipc call panel"
   trancado && return 0   # na tela de bloqueio nada dispara
+  [ "$(visual get vibra 2>/dev/null)" = 1 ] && [ "${1:-nenhum}" != nenhum ] && vibrar "$(visual get vibra_ms)"
   case $1 in
     ws_prox) disp 'hl.dsp.focus({ workspace = "e+1" })';;
     ws_ant)  disp 'hl.dsp.focus({ workspace = "e-1" })';;
@@ -226,16 +227,30 @@ botao(){  # botao <vol_mais|vol_menos|power>: acao de segurar, escolhida nos aju
   [ "$1" = vol_menos ] && ! pgrep -x quickshell >/dev/null && a=sair
   acao "$a"
 }
-apagar(){ local v; v=$(le $BL/brightness); [ "${v:-0}" -gt 0 ] && { echo "$v" > /tmp/brilho; echo 0 > $BL/brightness; escurecer 1; economia 1; }; }
+apagar(){ local v; v=$(le $BL/brightness); [ "${v:-0}" -gt 0 ] && { reg apagar; echo "$v" > /tmp/brilho; echo 0 > $BL/brightness; escurecer 1; economia 1; }; }
+
+# ---- vibracao (direto no motor, pelo sysfs) ----
+vibrar(){  # vibrar [ms]
+  local d=${SYS:-/sys}/class/leds/vibrator n=${1:-25}
+  case $n in *[!0-9]*) n=25;; esac
+  { echo "$n" > $d/duration && echo 1 > $d/activate; } 2>/dev/null
+}
+# registro dos acionamentos da tela, para achar apagadas fora de hora
+reg(){ echo "$(date +%T.%3N) $* brilho=$(le $BL/brightness)" >> /tmp/lornowo-tela.log; }
 
 # ---- tela ----
 tela(){  # botao power: apaga e tranca; de novo, acende
   [ -f /tmp/lornowo-longo ] && { rm -f /tmp/lornowo-longo; return 0; }
+  # dois acionamentos em menos de 0,6 s valem um so
+  local agora antes; agora=$(date +%s%3N); antes=$(le /tmp/lornowo-tela.ms)
+  reg tela
+  [ $(( agora - ${antes:-0} )) -lt 600 ] && return 0
+  echo "$agora" > /tmp/lornowo-tela.ms
   local atual; atual=$(le $BL/brightness)
   if [ "${atual:-0}" -gt 0 ]; then
     echo "$atual" > /tmp/brilho
-    quickshell -c lornowo ipc call bloqueio trancar >/dev/null 2>&1
     echo 0 > $BL/brightness
+    quickshell -c lornowo ipc call bloqueio trancar >/dev/null 2>&1
     escurecer 1; economia 1
   else
     economia 0; escurecer 0
@@ -273,6 +288,7 @@ case $1 in
   launch) abrir_app "$2" "$3";;
   reiniciar|desligar) fim_sessao "$1";;
   modo) modo "$2";;
+  vibrar) vibrar "$2";;
   acordar) acordar;;
   clients) clients;;
   focus) disp "hl.dsp.focus({ window = \"address:$2\" })";;

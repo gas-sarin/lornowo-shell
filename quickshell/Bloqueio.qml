@@ -16,7 +16,7 @@ Scope {
     signal tremer()
     Timer { interval: 1000; repeat: true; running: raiz.espera > 0; onTriggered: raiz.espera-- }
     Timer { id: abrir; interval: 220; onTriggered: trava.locked = false }
-    function destravar() { erros = 0; saindo = true; abrir.restart() }
+    function destravar() { apagar.stop(); erros = 0; saindo = true; abrir.restart() }
     property string fundo: ""
     FileView {
         id: arqFundo
@@ -26,14 +26,15 @@ Scope {
     }
     // apaga a tela sozinho depois de um tempo parado no bloqueio
     Timer { id: apagar; interval: Math.max(1, Visual.lk_apaga) * 1000
-            running: trava.locked && Visual.lk_apaga > 0
-            onTriggered: Quickshell.execDetached(["lornowoctl", "apagar"]) }
+            onTriggered: if (trava.locked && !raiz.saindo) Quickshell.execDetached(["lornowoctl", "apagar"]) }
+    function armar() { if (Visual.lk_apaga > 0 && !saindo) apagar.restart(); else apagar.stop() }
+    function vibrar(ms) { if (Visual.vibra === 1) Quickshell.execDetached(["lornowoctl", "vibrar", String(ms)]) }
 
     IpcHandler {
         target: "bloqueio"
         function trancado(): bool { return trava.locked }
-        function escurecer(v: int): void { raiz.escuro = v === 1 }
-        function trancar(): void { raiz.saindo = false; arqPin.reload(); arqFundo.reload(); apagar.restart(); raiz.digitado = ""; trava.locked = true }
+        function escurecer(v: int): void { raiz.escuro = v === 1; if (raiz.escuro) apagar.stop(); else if (trava.locked) raiz.armar() }
+        function trancar(): void { raiz.saindo = false; arqPin.reload(); arqFundo.reload(); raiz.digitado = ""; trava.locked = true; raiz.armar() }
     }
     FileView {
         id: arqPin
@@ -45,13 +46,14 @@ Scope {
     function tecla(t) {
         if (espera > 0) return
         errado = false
-        apagar.restart()
+        armar()
+        vibrar(Visual.vibra_ms)
         if (t === "<") { digitado = digitado.slice(0, -1); return }
         digitado += t
         if (digitado.length < pin.length) return
         if (digitado === pin) destravar()
         else {
-            errado = true; tremer(); erros++
+            errado = true; tremer(); vibrar(200); erros++
             if (Visual.lk_tentativas > 0 && erros >= Visual.lk_tentativas) { espera = Visual.lk_espera; erros = 0 }
         }
         digitado = ""

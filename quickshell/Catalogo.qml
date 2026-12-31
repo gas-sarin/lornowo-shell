@@ -106,6 +106,7 @@ Singleton {
     o("gestos", "deslizar da borda de baixo", "ge_baixo", gestoAcoes),
     s("gestos", "largura da borda sensível", "ge_larg", 8, 40, 2, " px"),
     s("gestos", "distância para disparar", "ge_dist", 30, 200, 10, " px"),
+    o("gestos", "barra de 3 botões", "nav", [{ t: "sim", v: 1 }, { t: "não", v: 0 }], "navegacao dock"),
     o("gestos", "3 dedos para cima", "ge3_cima", gestoAcoes),
     o("gestos", "3 dedos para baixo", "ge3_baixo", gestoAcoes),
     o("gestos", "segurar volume mais", "bt_vol_mais", gestoAcoes, "botao fisico"),
