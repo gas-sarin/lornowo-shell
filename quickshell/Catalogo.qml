@@ -20,13 +20,14 @@ Singleton {
     { sub: "painel", g: "\uf2d0", t: "Painel", tags: "cards abas lateral colunas botoes inicio" },
     { sub: "tiling", g: "\uf009", t: "Tiling", tags: "layout janelas grade rolagem espaco" },
     { sub: "wall", g: "\uf03e", t: "Wallpaper", tags: "papel de parede fundo animado gif video" },
+    { sub: "bloqueio", g: "\uf023", t: "Tela de bloqueio", tags: "lock pin senha relogio wallpaper" },
     { sub: "sessao", g: "\uf011", t: "Sessão", tags: "reiniciar desligar termux fechar tudo" },
     { sub: "tema", g: "\uf1fc", t: "Tema", tags: "cores paleta rose pine" },
     { sub: "barra", g: "\uf0c9", t: "Barra", tags: "workspaces relogio icones ordem itens widgets" },
     { sub: "aparencia", g: "\uf1fc", t: "Aparência", tags: "transparencia opacidade vidro desfoque fonte texto cores" },
     { sub: "anim", g: "\uf144", t: "Animação", tags: "transicao curva velocidade suave" },
     { sub: "comp", g: "\uf2d2", t: "Compositor", tags: "bordas gaps espaco sombra cantos arredondados" },
-    { sub: "gestos", g: "\uf256", t: "Gestos", tags: "deslizar tres dedos swipe" },
+    { sub: "gestos", g: "\uf256", t: "Gestos e botões", tags: "deslizar bordas swipe volume power segurar" },
     { sub: "toque", g: "\uf25a", t: "Toque e texto", tags: "vibrar haptico feedback negrito fonte letra" },
     { sub: "teclado", g: "\uf11c", t: "Teclado", tags: "wvkbd digitar teclas som clique vibrar vibracao haptico feedback automatico altura tamanho fonte opacidade sobrepor" },
     { sub: "clima", g: "\uf0c2", t: "Clima e local", tags: "cidade localizacao gps wttr previsao tempo" },
@@ -43,13 +44,9 @@ Singleton {
   readonly property var cores: [{ t: "", v: "rose", c: Tema.rose }, { t: "", v: "pine", c: Tema.pine }, { t: "", v: "iris", c: Tema.iris },
                                 { t: "", v: "foam", c: Tema.foam }, { t: "", v: "gold", c: Tema.gold }, { t: "", v: "love", c: Tema.love }]
   readonly property var gestoAcoes: [
-    { t: "fechar janela", v: "fechar" }, { t: "trocar de app", v: "overview" },
-    { t: "workspace seguinte", v: "ws_prox" }, { t: "workspace anterior", v: "ws_ant" },
-    { t: "janela p/ seguinte", v: "mover_prox" }, { t: "janela p/ anterior", v: "mover_ant" },
-    { t: "painel", v: "painel" }, { t: "menu de apps", v: "apps" }, { t: "notificações", v: "notif" }, { t: "tarefas", v: "tarefas" },
-    { t: "teclado", v: "teclado" }, { t: "terminal", v: "terminal" }, { t: "configurações", v: "config" },
-    { t: "lanterna", v: "lanterna" }, { t: "print da tela", v: "captura" }, { t: "tela cheia", v: "tela_cheia" }, { t: "janela flutuante", v: "flutuar" },
-    { t: "nenhuma", v: "nenhum" }]
+    { t: "workspace anterior", v: "ws_ant" }, { t: "workspace seguinte", v: "ws_prox" }, { t: "menu de apps", v: "apps" },
+    { t: "painel", v: "painel" }, { t: "notificações", v: "notif" }, { t: "teclado", v: "teclado" }, { t: "terminal", v: "terminal" },
+    { t: "fechar janela", v: "fechar" }, { t: "bloquear", v: "bloquear" }, { t: "voltar ao Android", v: "sair" }, { t: "nenhuma", v: "nenhum" }]
 
   readonly property var lista: [
     // ---- barra ----
@@ -102,14 +99,18 @@ Singleton {
     s("comp", "espaço entre janelas", "i3_gaps", 0, 30, 1, " px", "gaps"),
     s("comp", "espaço externo", "i3_ext", 0, 40, 2, " px", "gaps"),
     // ---- gestos ----
-    o("gestos", "3 dedos para cima", "g_up", gestoAcoes),
-    o("gestos", "3 dedos para baixo", "g_down", gestoAcoes),
-    o("gestos", "3 dedos para a esquerda", "g_left", gestoAcoes),
-    o("gestos", "3 dedos para a direita", "g_right", gestoAcoes),
-    o("gestos", "3 dedos para cima, duas vezes", "g_up2", gestoAcoes),
-    o("gestos", "3 dedos para baixo, duas vezes", "g_down2", gestoAcoes),
-    o("gestos", "3 dedos para a esquerda, duas vezes", "g_left2", gestoAcoes),
-    o("gestos", "3 dedos para a direita, duas vezes", "g_right2", gestoAcoes),
+    o("gestos", "deslizar da borda esquerda", "ge_esq", gestoAcoes),
+    o("gestos", "deslizar da borda direita", "ge_dir", gestoAcoes),
+    o("gestos", "deslizar da borda de baixo", "ge_baixo", gestoAcoes),
+    s("gestos", "largura da borda sensível", "ge_larg", 8, 40, 2, " px"),
+    s("gestos", "distância para disparar", "ge_dist", 30, 200, 10, " px"),
+    o("gestos", "segurar volume mais", "bt_vol_mais", gestoAcoes, "botao fisico"),
+    o("gestos", "segurar volume menos", "bt_vol_menos", gestoAcoes, "botao fisico"),
+    o("gestos", "segurar power", "bt_power", gestoAcoes, "botao fisico"),
+    o("bloqueio", "formato do relógio", "lk_formato", [{ t: "24 h", v: "24h" }, { t: "12 h", v: "12h" }]),
+    o("bloqueio", "mostrar a data", "lk_data", [{ t: "sim", v: 1 }, { t: "não", v: 0 }]),
+    s("bloqueio", "tamanho do relógio", "lk_tam", 60, 180, 10, " px"),
+    s("bloqueio", "apagar a tela bloqueada depois de", "lk_apaga", 0, 120, 10, " s (0 = nunca)"),
     // ---- notificações ----
     o("captura", "esperar antes do print", "cap_espera", [{ t: "não", v: 0 }, { t: "3 s", v: 3 }, { t: "5 s", v: 5 }, { t: "10 s", v: 10 }]),
     o("captura", "barra no print", "cap_barra", [{ t: "mostrar", v: 1 }, { t: "esconder", v: 0 }]),

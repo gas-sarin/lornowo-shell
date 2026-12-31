@@ -8,7 +8,7 @@
 # Gera ~/.cache/lornowo/mango-visual.conf e recarrega o compositor.
 F="$HOME/.config/lornowo/visual"; C="$HOME/.cache/lornowo"
 MV="$C/mango-visual.conf"; mkdir -p "$C"
-DEF=(c_anim=1 c_open=slide-in c_odir=up c_close=slide-out c_cdir=down c_dopen=260 c_dclose=260 c_move=1 c_dtag=300 c_dmove=300
+DEF=(ge_esq=ws_ant ge_dir=ws_prox ge_baixo=apps ge_larg=16 ge_dist=60 bt_vol_mais=teclado bt_vol_menos=sair bt_power=nenhum lk_formato=24h lk_data=1 lk_apaga=30 lk_tam=110 c_anim=1 c_open=slide-in c_odir=up c_close=slide-out c_cdir=down c_dopen=260 c_dclose=260 c_move=1 c_dtag=300 c_dmove=300
      c_raio=0 c_sombra=0 c_fade=1 c_inativa=100 c_dim=0 i3_borda=3 i3_gaps=5 i3_ext=8 term_opac=88
      blur=0 blur_cam=0 blur_rad=6 blur_pass=2 blur_eco=1 curva=padrao
      g_up=overview g_down=fechar g_left=mover_prox g_right=mover_ant g_up2=apps g_down2=nenhum g_left2=nenhum g_right2=nenhum wpanim=1

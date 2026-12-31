@@ -10,6 +10,7 @@ import Qt.labs.folderlistmodel
 
 ShellRoot {
   Bloqueio { }   // tela de bloqueio (lornowoctl tela)
+  Gestos { }     // deslizes a partir das bordas
 PanelWindow {
   id: bar
 
@@ -1694,9 +1695,23 @@ PanelWindow {
           onToque: { Quickshell.execDetached(["visual", "reset", "c_", "i3_"]); recVis.restart() } }
       }
       Pagina { nome: "gestos"
-        Txt { text: "O que cada deslize de 3 dedos faz. As bordas da tela continuam livres para o Android; a distância mínima do gesto é do app tx-home."
+        Txt { text: "Deslize um dedo da borda para dentro. Segurar um botão físico também faz a ação escolhida."
           color: bar.cMudo; font.pixelSize: Visual.fs(14); width: parent.width; wrapMode: Text.Wrap }
         Repeater { model: Catalogo.filtrar("gestos"); Linha { required property var modelData; d: modelData } }
+      }
+      Pagina { nome: "bloqueio"
+        Repeater { model: Catalogo.filtrar("bloqueio"); Linha { required property var modelData; d: modelData } }
+        Txt { text: "\uf03e  wallpaper do bloqueio"; color: bar.cSub; font.pixelSize: Visual.fs(16) }
+        Tira { width: parent.width; pasta: "wallpapers-v"; destino: "lock" }
+        Txt { text: "\uf023  PIN (só números; vazio e Enter remove)"; color: bar.cSub; font.pixelSize: Visual.fs(16) }
+        Rectangle { width: parent.width; height: 56; radius: Visual.p_cartao_raio; color: bar.cCartao
+          TextInput { id: campoPin; anchors.fill: parent; anchors.margins: 14; color: bar.cTexto; font.pixelSize: Visual.fs(20)
+            echoMode: TextInput.Password; inputMethodHints: Qt.ImhDigitsOnly; validator: RegularExpressionValidator { regularExpression: /[0-9]{0,8}/ }
+            onActiveFocusChanged: { bar.redeDigitando = activeFocus; Quickshell.execDetached([bar.ctl, activeFocus ? "kbdshow" : "kbdhide"]) }
+            onAccepted: { Quickshell.execDetached([bar.ctl, "pin", text]); text = ""; focus = false; dicaPin.text = "PIN atualizado" } } }
+        Txt { id: dicaPin; color: bar.cMudo; font.pixelSize: Visual.fs(14); text: "" }
+        Icone { glifo: "\uf023  bloquear agora"; largura: cfg.cw; alto: 56; tamanho: 20; fundo: bar.cCartao
+          onToque: { bar.aberto = false; Quickshell.execDetached(["quickshell", "-c", "lornowo", "ipc", "call", "bloqueio", "trancar"]) } }
       }
       Pagina { nome: "notif"
         Repeater { model: Catalogo.filtrar("notif"); Linha { required property var modelData; d: modelData } }

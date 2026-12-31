@@ -74,8 +74,8 @@ radio(){
 # ---- som (PulseAudio do Termux, ligado pelo abrir.sh) ----
 vol(){  # vol [mais|menos|0-100]; sem argumento, imprime o volume
   case $1 in
-    mais)  pactl set-sink-volume @DEFAULT_SINK@ +7%;;
-    menos) pactl set-sink-volume @DEFAULT_SINK@ -7%;;
+    mais)  pactl set-sink-volume @DEFAULT_SINK@ +7%; popvol;;
+    menos) pactl set-sink-volume @DEFAULT_SINK@ -7%; popvol;;
     "")    v=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1); echo "${v%\%}" | grep . || echo 0;;
     *)     pactl set-sink-volume @DEFAULT_SINK@ "${1%.*}%";;
   esac
@@ -86,6 +86,44 @@ w=wave.open("/tmp/bipe.wav","wb");w.setnchannels(1);w.setsampwidth(2);w.setframe
 w.writeframes(b"".join(struct.pack("<h",int(12000*math.sin(i*2*math.pi*660/48000))) for i in range(48000)))'
   timeout 10 paplay /tmp/bipe.wav && echo "enviado" || echo "falhou: veja /data/local/tmp/pa.log"
 }
+
+popvol(){ quickshell -c lornowo ipc call vol mostrar "$(vol)" >/dev/null 2>&1; }
+
+# ---- wallpaper (a barra desenha o fundo a partir de ~/.cache/lornowo/wallpaper) ----
+wallset(){
+  local f; f=$(le "$HOME/.config/lornowo/wall-v")
+  [ -f "$f" ] || f=/root/wallpaper
+  [ -f "$f" ] || return 0
+  mkdir -p "$HOME/.cache/lornowo"; printf '%s\n' "$f" > "$HOME/.cache/lornowo/wallpaper"
+}
+wallnext(){
+  local f; f=$(find -L "$HOME/.config/wallpapers-v" -maxdepth 1 -type f 2>/dev/null | shuf -n1)
+  [ -n "$f" ] || return 0
+  mkdir -p "$HOME/.config/lornowo"; echo "$f" > "$HOME/.config/lornowo/wall-v"; wallset
+}
+wallanim(){ find -L "$HOME/.config/$1" -maxdepth 1 -type f \( -iname '*.gif' -o -iname '*.mp4' -o -iname '*.webm' \) -printf '%p\t-\n' 2>/dev/null; }
+
+# ---- acoes dos gestos e dos botoes ----
+acao(){
+  local q="quickshell -c lornowo ipc call panel"
+  case $1 in
+    ws_prox) disp 'hl.dsp.focus({ workspace = "e+1" })';;
+    ws_ant)  disp 'hl.dsp.focus({ workspace = "e-1" })';;
+    apps|painel|notif) $q "$1" >/dev/null 2>&1;;
+    teclado) tecla RTMIN;;
+    terminal) disp 'hl.dsp.exec_cmd("foot")';;
+    fechar) disp 'hl.dsp.window.close()';;
+    bloquear) quickshell -c lornowo ipc call bloqueio trancar >/dev/null 2>&1;;
+    sair) disp 'hl.dsp.exit()';;
+  esac
+}
+botao(){  # botao <vol_mais|vol_menos|power>: acao de segurar, escolhida nos ajustes
+  local a; a=$(visual get "bt_$1" 2>/dev/null)
+  # saida de emergencia: sem a barra rodando, segurar volume menos sempre volta ao Android
+  [ "$1" = vol_menos ] && ! pgrep -x quickshell >/dev/null && a=sair
+  acao "$a"
+}
+apagar(){ local v; v=$(le $BL/brightness); [ "${v:-0}" -gt 0 ] && { echo "$v" > /tmp/brilho; echo 0 > $BL/brightness; }; }
 
 # ---- tela ----
 tela(){  # botao power: apaga e tranca; de novo, acende
@@ -121,7 +159,10 @@ case $1 in
   bat|sys|wifi|redes|radios|tags) "$1";;
   bri) bri "$2";;
   vol) vol "$2";;
-  somteste|tela) "$1";;
+  somteste|tela|apagar|wallset|wallnext) "$1";;
+  wallanim) wallanim "$2";;
+  acao) acao "$2";;
+  botao) botao "$2";;
   pin) pin "$2";;
   radio) radio "$2";;
   conectar) conectar "$2" "$3";;

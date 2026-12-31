@@ -9,10 +9,21 @@ Scope {
     property string pin: ""
     property string digitado: ""
     property bool errado: false
+    property string fundo: ""
+    FileView {
+        id: arqFundo
+        path: Quickshell.env("HOME") + "/.config/lornowo/wall-lock"
+        printErrors: false
+        onLoaded: raiz.fundo = text().trim()
+    }
+    // apaga a tela sozinho depois de um tempo parado no bloqueio
+    Timer { id: apagar; interval: Math.max(1, Visual.lk_apaga) * 1000
+            running: trava.locked && Visual.lk_apaga > 0
+            onTriggered: Quickshell.execDetached(["lornowoctl", "apagar"]) }
 
     IpcHandler {
         target: "bloqueio"
-        function trancar(): void { arqPin.reload(); raiz.digitado = ""; trava.locked = true }
+        function trancar(): void { arqPin.reload(); arqFundo.reload(); apagar.restart(); raiz.digitado = ""; trava.locked = true }
     }
     FileView {
         id: arqPin
@@ -23,6 +34,7 @@ Scope {
     }
     function tecla(t) {
         errado = false
+        apagar.restart()
         if (t === "<") { digitado = digitado.slice(0, -1); return }
         digitado += t
         if (digitado.length < pin.length) return
@@ -35,15 +47,24 @@ Scope {
         id: trava
         WlSessionLockSurface {
             color: Tema.base
+            Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                    source: raiz.fundo !== "" ? "file://" + raiz.fundo : "" }
+            Rectangle { anchors.fill: parent; color: "#000000"; opacity: raiz.fundo !== "" ? 0.35 : 0 }
             Column {
                 anchors.centerIn: parent
                 spacing: 28
                 Text {
                     id: hora
                     anchors.horizontalCenter: parent.horizontalCenter
-                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 110; color: "#e0def4"
+                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: Visual.lk_tam; color: "#e0def4"
                     Timer { interval: 1000; running: trava.locked; repeat: true; triggeredOnStart: true
-                            onTriggered: hora.text = Qt.formatTime(new Date(), "HH:mm") }
+                            onTriggered: hora.text = Qt.formatTime(new Date(), Visual.lk_formato === "12h" ? "h:mm AP" : "HH:mm") }
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: Visual.lk_data === 1
+                    font.pixelSize: 30; color: "#c4c0d8"
+                    text: hora.text && new Date().toLocaleDateString(Qt.locale("pt_BR"), "dddd, d 'de' MMMM")
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
