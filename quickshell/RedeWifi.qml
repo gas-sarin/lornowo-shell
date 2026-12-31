@@ -8,11 +8,17 @@ Column {
     property color cTexto
     property color cSub
     property color cDestaque
+    property color cCartao
+    property color cAtivo
+    property color cMudo
+    property string fonte
+
+    function fundo(c) { return Qt.rgba(c.r, c.g, c.b, Visual.p_cartao_opac / 100) }
     property var redes: []
     property string escolhida: ""
     property string aviso: ""
     readonly property bool digitando: escolhida !== ""
-    spacing: 6
+    spacing: Visual.p_gap
 
     function atualizar() { if (!lista.running) lista.running = true }
     function conectar(nome, senha) {
@@ -35,7 +41,7 @@ Column {
     onVisibleChanged: if (!visible) escolhida = ""
     Timer { interval: 10000; repeat: true; triggeredOnStart: true; running: menu.visible && !menu.digitando; onTriggered: menu.atualizar() }
 
-    Text { visible: menu.aviso !== ""; width: parent.width; wrapMode: Text.Wrap; color: menu.cDestaque; font.pixelSize: 16; text: menu.aviso }
+    Text { visible: menu.aviso !== ""; width: parent.width; wrapMode: Text.Wrap; color: menu.cDestaque; font.family: menu.fonte; font.pixelSize: Visual.fs(14); text: menu.aviso }
 
     Repeater {
         model: menu.redes
@@ -45,17 +51,26 @@ Column {
             width: menu.width
             spacing: 4
             Rectangle {
-                width: parent.width; height: 56; radius: 14
-                color: Qt.rgba(menu.cTexto.r, menu.cTexto.g, menu.cTexto.b, toque.pressed ? 0.18 : 0.07)
+                width: parent.width; height: 62; radius: Visual.p_cartao_raio
+                color: menu.fundo(modelData.ativa ? menu.cAtivo : menu.cCartao)
+                border.width: Visual.p_cartao_borda; border.color: menu.cMudo
+                opacity: toque.pressed ? 0.7 : 1
                 Text {
-                    anchors { left: parent.left; leftMargin: 16; right: estado.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                    elide: Text.ElideRight; textFormat: Text.PlainText; font.pixelSize: 18
-                    color: modelData.ativa ? menu.cDestaque : menu.cTexto; text: modelData.n
+                    id: glifo
+                    anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+                    font.family: menu.fonte; font.pixelSize: Visual.fs(22); text: "\uf1eb"
+                    color: modelData.ativa ? Tema.base : menu.cDestaque
+                    opacity: 0.4 + 0.6 * modelData.s / 100
+                }
+                Text {
+                    anchors { left: glifo.right; leftMargin: 14; right: estado.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    elide: Text.ElideRight; textFormat: Text.PlainText; font.family: menu.fonte; font.pixelSize: Visual.fs(16)
+                    color: modelData.ativa ? Tema.base : menu.cTexto; text: modelData.n
                 }
                 Text {
                     id: estado
                     anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                    font.pixelSize: 14; color: menu.cSub
+                    font.family: menu.fonte; font.pixelSize: Visual.fs(12); color: modelData.ativa ? Tema.base : menu.cSub
                     text: (modelData.ativa ? "conectada  " : modelData.salva ? "salva  " : modelData.seg ? "\uf023  " : "") + modelData.s + "%"
                 }
                 MouseArea {
@@ -68,17 +83,17 @@ Column {
                 }
             }
             Rectangle {
-                visible: aberta; width: parent.width; height: visible ? 52 : 0; radius: 14
-                color: "transparent"; border.color: menu.cDestaque
+                visible: aberta; width: parent.width; height: visible ? 56 : 0; radius: Visual.p_cartao_raio
+                color: menu.fundo(menu.cCartao); border.width: 2; border.color: menu.cDestaque
                 TextInput {
                     id: senha
                     anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
-                    verticalAlignment: TextInput.AlignVCenter; clip: true; font.pixelSize: 18; color: menu.cTexto
+                    verticalAlignment: TextInput.AlignVCenter; clip: true; font.family: menu.fonte; font.pixelSize: Visual.fs(16); color: menu.cTexto
                     echoMode: TextInput.Password; inputMethodHints: Qt.ImhSensitiveData
                     onVisibleChanged: if (visible) forceActiveFocus(); else text = ""
                     onAccepted: if (text.length >= 8) menu.conectar(modelData.n, text)
                 }
-                Text { anchors.centerIn: parent; visible: senha.text === ""; color: menu.cSub; font.pixelSize: 14; text: "senha, depois Enter" }
+                Text { anchors.centerIn: parent; visible: senha.text === ""; color: menu.cSub; font.family: menu.fonte; font.pixelSize: Visual.fs(12); text: "senha, depois Enter" }
             }
         }
     }

@@ -95,6 +95,7 @@ case $1 in
   radio) radio "$2";;
   conectar) conectar "$2" "$3";;
   view) n=$2; [ "$n" = view ] && n=$3; disp "hl.dsp.focus({ workspace = $((n)) })";;
+  sair) disp "hl.dsp.exit()";;
   kbd) tecla RTMIN;; kbdshow) tecla USR2;; kbdhide) tecla USR1;;
   closeall) hyprctl -j clients | python3 -c 'import json,sys;[print(c["address"]) for c in json.load(sys.stdin)]' |
       while read -r a; do disp "hl.dsp.window.close({ window = \"address:$a\" })"; done;;

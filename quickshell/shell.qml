@@ -1075,7 +1075,7 @@ PanelWindow {
             Ladrilho { width: bar.larg(1); height: 92; glifo: "\uf294"; nome: "Bluetooth"; estado: bar.estadoRadio("bt"); ligado: bar.radioOn("bt"); onToque: bar.radio("bt") }
             Ladrilho { width: bar.larg(1); height: 92; glifo: "\uf012"; nome: "Dados móveis"; estado: bar.estadoRadio("dados"); ligado: bar.radioOn("dados"); onToque: bar.radio("dados") }
             Ladrilho { width: bar.larg(1); height: 92; glifo: "\uf072"; nome: "Modo avião"; estado: bar.estadoRadio("aviao"); ligado: bar.radioOn("aviao"); onToque: bar.radio("aviao") }
-            RedeWifi { id: menuRedes; width: bar.larg(9); visible: bar.aberto; ctl: bar.ctl; cTexto: bar.cTexto; cSub: bar.cSub; cDestaque: bar.cFoam
+            RedeWifi { id: menuRedes; width: bar.larg(9); visible: bar.aberto; ctl: bar.ctl; cTexto: bar.cTexto; cSub: bar.cSub; cDestaque: bar.cFoam; cCartao: bar.cCartao; cAtivo: bar.cPine; cMudo: bar.cMudo; fonte: bar.fonte
               onDigitandoChanged: { bar.redeDigitando = digitando; Quickshell.execDetached([bar.ctl, digitando ? "kbdshow" : "kbdhide"]) } }
           } } }
 
@@ -1574,9 +1574,9 @@ PanelWindow {
       }
       Pagina { nome: "sessao"
       Grid { columns: 2; spacing: 10
-        Icone { glifo: "\uf120  abrir Termux"; largura: cfg.cw2; alto: 72; tamanho: 22; fundo: bar.cCartao
-          onToque: { bar.aberto = false
-            Quickshell.execDetached(["sh", "-c", 'f=$(grep -lx "Name=Termux" "$PREFIX"/share/applications/*.desktop "$HOME"/.local/share/applications/*.desktop 2>/dev/null | head -1); e=$(grep -m1 "^Exec=" "$f" 2>/dev/null | cut -c6- | sed "s/ *%[a-zA-Z]//g"); if [ -n "$e" ]; then timeout --foreground -s KILL 20 sh -c "$e" </dev/null >/dev/null 2>&1; else timeout -s KILL 10 am start -n com.termux/.app.TermuxActivity </dev/null >/dev/null 2>&1; fi']) } }
+        Icone { glifo: cfg.armado === "sair" ? "\uf071  toque de novo" : "\uf17b  voltar ao Android"; largura: cfg.cw2; alto: 72; tamanho: 20; fundo: bar.cCartao
+          onToque: { if (cfg.armado === "sair") { cfg.armado = ""; Quickshell.execDetached([bar.ctl, "sair"]) }
+                     else { cfg.armado = "sair"; rearma.restart() } } }
         Icone { glifo: "\uf021  reiniciar barras"; largura: cfg.cw2; alto: 72; tamanho: 22; fundo: bar.cCartao
           onToque: { bar.aberto = false; Quickshell.execDetached(["pkill", "-x", "quickshell"]) } }
         Icone { glifo: "\uf2db  GPU: AHB (Mali)"; largura: cfg.cw2; alto: 72; tamanho: 22; fundo: bar.cCartao
