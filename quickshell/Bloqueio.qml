@@ -31,6 +31,7 @@ Scope {
 
     IpcHandler {
         target: "bloqueio"
+        function trancado(): bool { return trava.locked }
         function escurecer(v: int): void { raiz.escuro = v === 1 }
         function trancar(): void { raiz.saindo = false; arqPin.reload(); arqFundo.reload(); apagar.restart(); raiz.digitado = ""; trava.locked = true }
     }
@@ -58,7 +59,6 @@ Scope {
 
     WlSessionLock {
         id: trava
-        onLockedChanged: Quickshell.execDetached(["lornowoctl", "estado", locked ? "1" : "0"])
         WlSessionLockSurface {
             color: Tema.base
             Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true

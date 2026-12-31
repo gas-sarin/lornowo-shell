@@ -12,6 +12,7 @@ ShellRoot {
   Bloqueio { }   // tela de bloqueio (lornowoctl tela)
   Gestos { }     // deslizes a partir das bordas
   Energia { }    // menu de desligar
+  Bateria { }    // modos de energia e aviso
 PanelWindow {
   id: bar
 
@@ -1699,6 +1700,11 @@ PanelWindow {
         Txt { text: "Deslize um dedo da borda para dentro. Segurar um botão físico também faz a ação escolhida."
           color: bar.cMudo; font.pixelSize: Visual.fs(14); width: parent.width; wrapMode: Text.Wrap }
         Repeater { model: Catalogo.filtrar("gestos"); Linha { required property var modelData; d: modelData } }
+      }
+      Pagina { nome: "bateria"
+        Repeater { model: Catalogo.filtrar("bateria"); Linha { required property var modelData; d: modelData } }
+        Txt { text: "Economia desliga os 2 núcleos fortes e limita o brilho a 50%. Super economia desliga 4 núcleos e limita a 25%."
+          color: bar.cMudo; font.pixelSize: Visual.fs(14); width: parent.width; wrapMode: Text.Wrap }
       }
       Pagina { nome: "bloqueio"
         Repeater { model: Catalogo.filtrar("bloqueio"); Linha { required property var modelData; d: modelData } }

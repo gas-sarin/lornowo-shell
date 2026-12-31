@@ -169,26 +169,44 @@ acao(){
     energia) energia;;
   esac
 }
-trancado(){ [ -f /tmp/lornowo-trancado ] && pgrep -x quickshell >/dev/null; }
-estado(){ if [ "$1" = 1 ]; then : > /tmp/lornowo-trancado; else rm -f /tmp/lornowo-trancado; fi; }
+# pergunta a tela de bloqueio (o Quickshell nao avisa quando destranca, entao nada de arquivo)
+trancado(){ [ "$(quickshell -c lornowo ipc call bloqueio trancado 2>/dev/null)" = true ]; }
 
-# ---- economia com a tela apagada: CPU no modo de economia e os 2 nucleos grandes desligados ----
-economia(){
-  local c=${SYS:-/sys}/devices/system/cpu p
-  if [ "$1" = 1 ]; then
-    [ "$(visual get lk_economia 2>/dev/null)" = 0 ] && return 0
-    for p in $c/cpufreq/policy*; do
-      [ -f /tmp/gov-${p##*/} ] || le $p/scaling_governor > /tmp/gov-${p##*/}
+# ---- energia: o nivel aplicado e o maior entre o modo escolhido e o da tela apagada ----
+#   0 tudo ligado; 1 sem os 2 nucleos fortes; 2 sem 4 nucleos e CPU em powersave
+nivel_modo(){ case $(cat /tmp/lornowo-modo 2>/dev/null) in economia) echo 1;; super) echo 2;; *) echo 0;; esac; }
+cpu(){  # cpu <nivel>
+  local c=${SYS:-/sys}/devices/system/cpu p n fora
+  case $1 in 0) fora="";; 1) fora="6 7";; *) fora="4 5 6 7";; esac
+  for n in 4 5 6 7; do
+    case " $fora " in *" $n "*) echo 0 > $c/cpu$n/online;; *) echo 1 > $c/cpu$n/online;; esac
+  done 2>/dev/null
+  for p in $c/cpufreq/policy*; do
+    if [ "$1" -ge 2 ]; then
+      [ -s /tmp/gov-${p##*/} ] || le $p/scaling_governor > /tmp/gov-${p##*/}
       echo powersave > $p/scaling_governor
-    done 2>/dev/null
-    for p in 6 7; do echo 0 > $c/cpu$p/online; done 2>/dev/null
-  else
-    for p in 6 7; do echo 1 > $c/cpu$p/online; done 2>/dev/null
-    for p in $c/cpufreq/policy*; do
-      [ -s /tmp/gov-${p##*/} ] && cat /tmp/gov-${p##*/} > $p/scaling_governor && rm -f /tmp/gov-${p##*/}
-    done 2>/dev/null
-  fi
+    elif [ -s /tmp/gov-${p##*/} ]; then
+      cat /tmp/gov-${p##*/} > $p/scaling_governor && rm -f /tmp/gov-${p##*/}
+    fi
+  done 2>/dev/null
 }
+economia(){  # economia 1|0: tela apagada ou acesa
+  if [ "$1" = 1 ] && [ "$(visual get lk_economia 2>/dev/null)" != 0 ]; then cpu 2; else cpu "$(nivel_modo)"; fi
+}
+modo(){  # modo normal|economia|super
+  echo "$1" > /tmp/lornowo-modo
+  local teto=100; case $1 in economia) teto=50;; super) teto=25;; esac
+  [ "$(le $BL/brightness)" -gt 0 ] 2>/dev/null || return 0   # tela apagada: aplica ao acender
+  cpu "$(nivel_modo)"
+  if [ $teto = 100 ]; then   # volta ao brilho de antes da economia
+    [ -s /tmp/brilho-modo ] && cat /tmp/brilho-modo > $BL/brightness && rm -f /tmp/brilho-modo
+  elif [ "$(bri)" -gt $teto ]; then
+    [ -s /tmp/brilho-modo ] || le $BL/brightness > /tmp/brilho-modo
+    bri $teto
+  fi
+  return 0
+}
+acordar(){ [ "$(le $BL/brightness)" = 0 ] || return 0; rm -f /tmp/lornowo-longo; tela; }
 escurecer(){ quickshell -c lornowo ipc call bloqueio escurecer "$1" >/dev/null 2>&1; }
 
 # ---- lista de janelas (trocar de app) ----
@@ -254,7 +272,8 @@ case $1 in
   apps) apps;;
   launch) abrir_app "$2" "$3";;
   reiniciar|desligar) fim_sessao "$1";;
-  estado) estado "$2";;
+  modo) modo "$2";;
+  acordar) acordar;;
   clients) clients;;
   focus) disp "hl.dsp.focus({ window = \"address:$2\" })";;
   close) disp "hl.dsp.window.close({ window = \"address:$2\" })";;
