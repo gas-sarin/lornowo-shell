@@ -27,6 +27,8 @@ bri(){  # bri [0-100]; nunca abaixo de 5 para a tela nao apagar
 
 # ---- rede ----
 dados_on(){ ip rule list 2>/dev/null | grep -q '^9500:'; }
+# qual ccmni tem a internet do chip (o numero varia)
+tab_dados(){ ip route show table all 2>/dev/null | grep -v linkdown | sed -n 's/^default .*dev \(ccmni[0-9]*\) table \(ccmni[0-9]*\).*/\2/p' | head -1; }
 wifi(){
   local l; l=$(nmcli -t -f IN-USE,SIGNAL,FREQ,RATE,SSID device wifi list --rescan no 2>/dev/null | grep '^\*' | head -1)
   [ -n "$l" ] || { echo '{"on":0,"s":"","r":0,"v":0,"f":0}'; return; }
@@ -64,7 +66,8 @@ radio(){
   case $1 in
     wifi) if [ "$(nmcli radio wifi)" = enabled ]; then nmcli radio wifi off; else nmcli radio wifi on; fi;;
     # dados: o modem continua ligado; so manda o trafego por ele quando nao ha Wi-Fi
-    dados) if dados_on; then ip rule del pref 9500; else ip rule add pref 9500 lookup ccmni0; fi;;
+    dados) if dados_on; then ip rule del pref 9500; ip -6 rule del pref 9500
+      else t=$(tab_dados); [ -n "$t" ] && { ip rule add pref 9500 lookup "$t"; ip -6 rule add pref 9500 lookup "$t"; }; fi 2>/dev/null;;
   esac
 }
 

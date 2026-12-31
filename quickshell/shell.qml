@@ -47,7 +47,7 @@ PanelWindow {
   property string vista: "paginas"      // paginas | calendario | todo | config | janela | notif
   property int    painelAltura: cartoes ? Math.max(Visual.p_altura, vista === "config" ? ((cfg.busca || cfg.sub === "wall") ? 560 : 520) : 0) : vista === "config" ? ((cfg.busca || cfg.sub === "wall") ? 560 : 520) : vista === "notif" || vista === "todo" ? 480 : 340
   // ---- modo cards (Configurações > Painel) ----
-  readonly property bool cartoes: Visual.painel === "cards"
+  readonly property bool cartoes: true   // so o modo de abas com cards
   property string aba: "inicio"          // aba do modo cards: inicio | rede | midia | sistema | clima (notif, agenda, janela e ajustes usam as vistas de sempre)
   readonly property int larguraLateral: !cartoes ? 0 : (Visual.p_rotulos === "texto" ? 168 : 76)
   readonly property int mEsq: 14 + ((cartoes && Visual.p_lado !== "dir") ? larguraLateral : 0)
@@ -718,7 +718,7 @@ PanelWindow {
   Dados { id: dVol;   comando: ["lornowoctl", "vol"];     cada: 4000; ativo: bar.aberto || bar.noBarra.indexOf("vol") >= 0 }
   Dados { id: dBri;   comando: ["lornowoctl", "bri"];     cada: 4000; ativo: bar.aberto || bar.noBarra.indexOf("bri") >= 0 }
   Dados { id: dTog;   comando: ["lornowoctl", "toggles"]; cada: 4000; ativo: bar.aberto }
-  Dados { id: dGpu;   comando: ["tx-gpu", "show"];    cada: 600000; ativo: bar.aberto && cfg.sub === "sessao" }
+  Dados { id: dGpu;   comando: ["true"];             cada: 600000; ativo: false }   // era o tx-gpu (mango)
   Dados { id: dWifi;  comando: ["lornowoctl", "wifi"];    cada: 15000; ativo: bar.aberto }
   Dados { id: dRad;   comando: [bar.ctl, "radios"];   cada: bar.aberto ? 4000 : 30000; ativo: bar.aberto || bar.redeNaBarra }
   Dados { id: dCidade; comando: [bar.ctl, "cidade"]; cada: 3600000; ativo: bar.aberto && bar.vista === "config" && cfg.sub === "clima"
