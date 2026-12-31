@@ -9,6 +9,14 @@ Scope {
     property string pin: ""
     property string digitado: ""
     property bool errado: false
+    property int erros: 0
+    property int espera: 0             // segundos restantes depois de errar demais
+    property bool escuro: false        // tela apagada: ignora toques
+    property bool saindo: false
+    signal tremer()
+    Timer { interval: 1000; repeat: true; running: raiz.espera > 0; onTriggered: raiz.espera-- }
+    Timer { id: abrir; interval: 220; onTriggered: trava.locked = false }
+    function destravar() { erros = 0; saindo = true; abrir.restart() }
     property string fundo: ""
     FileView {
         id: arqFundo
@@ -23,7 +31,8 @@ Scope {
 
     IpcHandler {
         target: "bloqueio"
-        function trancar(): void { arqPin.reload(); arqFundo.reload(); apagar.restart(); raiz.digitado = ""; trava.locked = true }
+        function escurecer(v: int): void { raiz.escuro = v === 1 }
+        function trancar(): void { raiz.saindo = false; arqPin.reload(); arqFundo.reload(); apagar.restart(); raiz.digitado = ""; trava.locked = true }
     }
     FileView {
         id: arqPin
@@ -33,25 +42,45 @@ Scope {
         onLoadFailed: raiz.pin = ""
     }
     function tecla(t) {
+        if (espera > 0) return
         errado = false
         apagar.restart()
         if (t === "<") { digitado = digitado.slice(0, -1); return }
         digitado += t
         if (digitado.length < pin.length) return
-        if (digitado === pin) trava.locked = false
-        else errado = true
+        if (digitado === pin) destravar()
+        else {
+            errado = true; tremer(); erros++
+            if (Visual.lk_tentativas > 0 && erros >= Visual.lk_tentativas) { espera = Visual.lk_espera; erros = 0 }
+        }
         digitado = ""
     }
 
     WlSessionLock {
         id: trava
+        onLockedChanged: Quickshell.execDetached(["lornowoctl", "estado", locked ? "1" : "0"])
         WlSessionLockSurface {
             color: Tema.base
             Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
                     source: raiz.fundo !== "" ? "file://" + raiz.fundo : "" }
             Rectangle { anchors.fill: parent; color: "#000000"; opacity: raiz.fundo !== "" ? 0.35 : 0 }
             Column {
+                id: corpo
+                property bool pronto: false
+                Component.onCompleted: pronto = true
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: raiz.saindo ? -120 : pronto ? 0 : 90
+                opacity: pronto && !raiz.saindo ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 220 } }
+                Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                SequentialAnimation {
+                    id: balanco
+                    NumberAnimation { target: corpo; property: "anchors.horizontalCenterOffset"; to: -28; duration: 50 }
+                    NumberAnimation { target: corpo; property: "anchors.horizontalCenterOffset"; to: 28; duration: 80 }
+                    NumberAnimation { target: corpo; property: "anchors.horizontalCenterOffset"; to: -14; duration: 60 }
+                    NumberAnimation { target: corpo; property: "anchors.horizontalCenterOffset"; to: 0; duration: 50 }
+                }
+                Connections { target: raiz; function onTremer() { balanco.restart() } }
                 spacing: 28
                 Text {
                     id: hora
@@ -70,7 +99,7 @@ Scope {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: raiz.pin !== ""
                     font.pixelSize: 34; color: raiz.errado ? "#eb6f92" : "#908caa"
-                    text: raiz.errado ? "PIN errado" : "\u25cf ".repeat(raiz.digitado.length) + "\u25cb ".repeat(Math.max(0, raiz.pin.length - raiz.digitado.length))
+                    text: raiz.espera > 0 ? "espere " + raiz.espera + " s" : raiz.errado ? "PIN errado" : "\u25cf ".repeat(raiz.digitado.length) + "\u25cb ".repeat(Math.max(0, raiz.pin.length - raiz.digitado.length))
                 }
                 Grid {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -82,6 +111,9 @@ Scope {
                             required property string modelData
                             width: 130; height: 130; radius: 65; opacity: modelData === "" ? 0 : 1
                             color: toque.pressed ? "#44415a" : "#26233a"
+                            scale: toque.pressed ? 0.9 : 1
+                            Behavior on scale { NumberAnimation { duration: 90 } }
+                            Behavior on color { ColorAnimation { duration: 120 } }
                             Text { anchors.centerIn: parent; text: parent.modelData === "<" ? "\u232b" : parent.modelData; color: "#e0def4"; font.pixelSize: 40 }
                             MouseArea { id: toque; anchors.fill: parent; enabled: parent.modelData !== ""; onClicked: raiz.tecla(parent.modelData) }
                         }
@@ -92,9 +124,10 @@ Scope {
                     visible: raiz.pin === ""
                     width: 340; height: 96; radius: 48; color: "#26233a"
                     Text { anchors.centerIn: parent; text: "desbloquear"; color: "#e0def4"; font.pixelSize: 28 }
-                    MouseArea { anchors.fill: parent; onClicked: trava.locked = false }
+                    MouseArea { anchors.fill: parent; onClicked: raiz.destravar() }
                 }
             }
+            MouseArea { anchors.fill: parent; enabled: raiz.escuro; visible: enabled }
         }
     }
 }

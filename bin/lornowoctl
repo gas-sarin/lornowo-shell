@@ -74,10 +74,10 @@ radio(){
 # ---- som (PulseAudio do Termux, ligado pelo abrir.sh) ----
 vol(){  # vol [mais|menos|0-100]; sem argumento, imprime o volume
   case $1 in
-    mais)  pactl set-sink-volume @DEFAULT_SINK@ +7%; popvol;;
-    menos) pactl set-sink-volume @DEFAULT_SINK@ -7%; popvol;;
+    mais)  n=$(( $(vol) + 7 )); [ $n -gt 100 ] && n=100; pactl set-sink-volume @DEFAULT_SINK@ $n%; popvol;;
+    menos) n=$(( $(vol) - 7 )); [ $n -lt 0 ] && n=0; pactl set-sink-volume @DEFAULT_SINK@ $n%; popvol;;
     "")    v=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1); echo "${v%\%}" | grep . || echo 0;;
-    *)     pactl set-sink-volume @DEFAULT_SINK@ "${1%.*}%";;
+    *)     n=${1%.*}; [ "$n" -gt 100 ] && n=100; pactl set-sink-volume @DEFAULT_SINK@ "$n%";;
   esac
 }
 somteste(){  # toca um bipe de 1 s
@@ -106,10 +106,11 @@ wallanim(){ find -L "$HOME/.config/$1" -maxdepth 1 -type f \( -iname '*.gif' -o 
 # ---- acoes dos gestos e dos botoes ----
 acao(){
   local q="quickshell -c lornowo ipc call panel"
+  trancado && return 0   # na tela de bloqueio nada dispara
   case $1 in
     ws_prox) disp 'hl.dsp.focus({ workspace = "e+1" })';;
     ws_ant)  disp 'hl.dsp.focus({ workspace = "e-1" })';;
-    apps|painel|notif) $q "$1" >/dev/null 2>&1;;
+    apps|painel|notif|visao) $q "$1" >/dev/null 2>&1;;
     teclado) tecla RTMIN;;
     terminal) disp 'hl.dsp.exec_cmd("foot")';;
     fechar) disp 'hl.dsp.window.close()';;
@@ -117,13 +118,45 @@ acao(){
     sair) disp 'hl.dsp.exit()';;
   esac
 }
+trancado(){ [ -f /tmp/lornowo-trancado ] && pgrep -x quickshell >/dev/null; }
+estado(){ if [ "$1" = 1 ]; then : > /tmp/lornowo-trancado; else rm -f /tmp/lornowo-trancado; fi; }
+
+# ---- economia com a tela apagada: CPU no modo de economia e os 2 nucleos grandes desligados ----
+economia(){
+  local c=${SYS:-/sys}/devices/system/cpu p
+  if [ "$1" = 1 ]; then
+    [ "$(visual get lk_economia 2>/dev/null)" = 0 ] && return 0
+    for p in $c/cpufreq/policy*; do
+      [ -f /tmp/gov-${p##*/} ] || le $p/scaling_governor > /tmp/gov-${p##*/}
+      echo powersave > $p/scaling_governor
+    done 2>/dev/null
+    for p in 6 7; do echo 0 > $c/cpu$p/online; done 2>/dev/null
+  else
+    for p in 6 7; do echo 1 > $c/cpu$p/online; done 2>/dev/null
+    for p in $c/cpufreq/policy*; do
+      [ -s /tmp/gov-${p##*/} ] && cat /tmp/gov-${p##*/} > $p/scaling_governor && rm -f /tmp/gov-${p##*/}
+    done 2>/dev/null
+  fi
+}
+escurecer(){ quickshell -c lornowo ipc call bloqueio escurecer "$1" >/dev/null 2>&1; }
+
+# ---- lista de janelas (trocar de app) ----
+clients(){
+  hyprctl -j clients 2>/dev/null | python3 -c '
+import json, sys
+try: c = json.load(sys.stdin)
+except Exception: c = []
+print(json.dumps([{"id": w["address"], "tag": w["workspace"]["id"], "app": w["class"], "title": w["title"], "icon": ""}
+                  for w in c if w.get("mapped", True) and w["workspace"]["id"] > 0]))'
+}
+
 botao(){  # botao <vol_mais|vol_menos|power>: acao de segurar, escolhida nos ajustes
   local a; a=$(visual get "bt_$1" 2>/dev/null)
   # saida de emergencia: sem a barra rodando, segurar volume menos sempre volta ao Android
   [ "$1" = vol_menos ] && ! pgrep -x quickshell >/dev/null && a=sair
   acao "$a"
 }
-apagar(){ local v; v=$(le $BL/brightness); [ "${v:-0}" -gt 0 ] && { echo "$v" > /tmp/brilho; echo 0 > $BL/brightness; }; }
+apagar(){ local v; v=$(le $BL/brightness); [ "${v:-0}" -gt 0 ] && { echo "$v" > /tmp/brilho; echo 0 > $BL/brightness; escurecer 1; economia 1; }; }
 
 # ---- tela ----
 tela(){  # botao power: apaga e tranca; de novo, acende
@@ -132,7 +165,9 @@ tela(){  # botao power: apaga e tranca; de novo, acende
     echo "$atual" > /tmp/brilho
     quickshell -c lornowo ipc call bloqueio trancar >/dev/null 2>&1
     echo 0 > $BL/brightness
+    escurecer 1; economia 1
   else
+    economia 0; escurecer 0
     cat /tmp/brilho 2>/dev/null > $BL/brightness || bri 60
   fi
 }
@@ -162,6 +197,11 @@ case $1 in
   somteste|tela|apagar|wallset|wallnext) "$1";;
   wallanim) wallanim "$2";;
   acao) acao "$2";;
+  gesto3) acao "$(visual get "ge3_$2")";;
+  estado) estado "$2";;
+  clients) clients;;
+  focus) disp "hl.dsp.focus({ window = \"address:$2\" })";;
+  close) disp "hl.dsp.window.close({ window = \"address:$2\" })";;
   botao) botao "$2";;
   pin) pin "$2";;
   radio) radio "$2";;

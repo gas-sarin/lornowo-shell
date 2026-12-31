@@ -941,7 +941,7 @@ PanelWindow {
       Row { anchors.centerIn: parent; spacing: 14
         Txt { text: bar.volPop === 0 ? "\uf026" : bar.volPop < 50 ? "\uf027" : "\uf028"; color: bar.cRose; font.pixelSize: Visual.fs(26); width: 34 }
         Rectangle { width: 220; height: 12; radius: 6; color: bar.cCartao; anchors.verticalCenter: parent.verticalCenter
-          Rectangle { width: parent.width * bar.volPop / 100; height: parent.height; radius: 6; color: bar.cRose } }
+          Rectangle { width: parent.width * Math.min(100, bar.volPop) / 100; height: parent.height; radius: 6; color: bar.cRose } }
         Txt { text: bar.volPop + "%"; width: 56 } } }
 
     Loader {                           // cartões de notificação (Notificacoes.qml)

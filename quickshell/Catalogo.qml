@@ -45,7 +45,7 @@ Singleton {
                                 { t: "", v: "foam", c: Tema.foam }, { t: "", v: "gold", c: Tema.gold }, { t: "", v: "love", c: Tema.love }]
   readonly property var gestoAcoes: [
     { t: "workspace anterior", v: "ws_ant" }, { t: "workspace seguinte", v: "ws_prox" }, { t: "menu de apps", v: "apps" },
-    { t: "painel", v: "painel" }, { t: "notificações", v: "notif" }, { t: "teclado", v: "teclado" }, { t: "terminal", v: "terminal" },
+    { t: "painel", v: "painel" }, { t: "trocar de app", v: "visao" }, { t: "notificações", v: "notif" }, { t: "teclado", v: "teclado" }, { t: "terminal", v: "terminal" },
     { t: "fechar janela", v: "fechar" }, { t: "bloquear", v: "bloquear" }, { t: "voltar ao Android", v: "sair" }, { t: "nenhuma", v: "nenhum" }]
 
   readonly property var lista: [
@@ -104,9 +104,14 @@ Singleton {
     o("gestos", "deslizar da borda de baixo", "ge_baixo", gestoAcoes),
     s("gestos", "largura da borda sensível", "ge_larg", 8, 40, 2, " px"),
     s("gestos", "distância para disparar", "ge_dist", 30, 200, 10, " px"),
+    o("gestos", "3 dedos para cima", "ge3_cima", gestoAcoes),
+    o("gestos", "3 dedos para baixo", "ge3_baixo", gestoAcoes),
     o("gestos", "segurar volume mais", "bt_vol_mais", gestoAcoes, "botao fisico"),
     o("gestos", "segurar volume menos", "bt_vol_menos", gestoAcoes, "botao fisico"),
     o("gestos", "segurar power", "bt_power", gestoAcoes, "botao fisico"),
+    o("bloqueio", "tentativas de PIN antes da espera", "lk_tentativas", [{ t: "sem limite", v: 0 }, { t: "3", v: 3 }, { t: "5", v: 5 }, { t: "10", v: 10 }]),
+    o("bloqueio", "espera depois de errar", "lk_espera", [{ t: "30 s", v: 30 }, { t: "1 min", v: 60 }, { t: "5 min", v: 300 }]),
+    o("bloqueio", "economia de bateria com a tela apagada", "lk_economia", [{ t: "sim", v: 1 }, { t: "não", v: 0 }]),
     o("bloqueio", "formato do relógio", "lk_formato", [{ t: "24 h", v: "24h" }, { t: "12 h", v: "12h" }]),
     o("bloqueio", "mostrar a data", "lk_data", [{ t: "sim", v: 1 }, { t: "não", v: 0 }]),
     s("bloqueio", "tamanho do relógio", "lk_tam", 60, 180, 10, " px"),

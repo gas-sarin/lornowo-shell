@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Deslize de 3 dedos (cima/baixo) na tela de toque. So le os eventos, sem prender a tela."""
+import fcntl, glob, os, select, struct, subprocess, sys
+
+EV = struct.Struct("llHHi")
+SYN, ABS = 0, 3
+SLOT, POS_Y, ID = 0x2f, 0x36, 0x39
+
+def altura(fd):
+    buf = bytearray(24)
+    try:
+        fcntl.ioctl(fd, 0x80184576, buf)          # EVIOCGABS(ABS_MT_POSITION_Y)
+        _, mn, mx = struct.unpack_from("iii", buf)
+        return (mx - mn) or 1640
+    except OSError:
+        return 1640
+
+class Toque:
+    def __init__(self, alt):
+        self.min = alt * 0.10                     # distancia minima: 10% da tela
+        self.slot, self.dedos, self.feito = 0, {}, False
+
+    def evento(self, tipo, cod, val):
+        if tipo == ABS:
+            if cod == SLOT:
+                self.slot = val
+            elif cod == ID:
+                if val < 0:
+                    self.dedos.pop(self.slot, None)
+                    if not self.dedos:
+                        self.feito = False
+                else:
+                    self.dedos[self.slot] = [None, None]
+            elif cod == POS_Y and self.slot in self.dedos:
+                d = self.dedos[self.slot]
+                if d[0] is None:
+                    d[0] = val
+                d[1] = val
+        elif tipo == SYN and cod == 0 and not self.feito and len(self.dedos) == 3:
+            mov = [d[1] - d[0] for d in self.dedos.values() if d[0] is not None]
+            if len(mov) == 3:
+                if all(m < -self.min for m in mov):
+                    return self.disparar("cima")
+                if all(m > self.min for m in mov):
+                    return self.disparar("baixo")
+
+    def disparar(self, sentido):
+        self.feito = True
+        return sentido
+
+def main():
+    fontes = {}
+    for caminho in sys.argv[1:] or glob.glob("/dev/input/event*"):
+        fd = os.open(caminho, os.O_RDONLY | os.O_NONBLOCK)
+        fontes[fd] = Toque(altura(fd))
+    while fontes:
+        for fd in select.select(list(fontes), [], [])[0]:
+            dados = os.read(fd, EV.size * 64)
+            if not dados:
+                del fontes[fd]
+                continue
+            for i in range(0, len(dados) - EV.size + 1, EV.size):
+                sentido = fontes[fd].evento(*EV.unpack_from(dados, i)[2:])
+                if sentido:
+                    subprocess.Popen(["lornowoctl", "gesto3", sentido])
+
+if __name__ == "__main__":
+    main()
