@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # clip in (stdin: app -> Wayland) | out (chamado pelo wl-paste --watch) | watch | env | diag
 # Descobre sozinho o socket vivo do compositor e usa um diretorio proprio e gravavel
 # (wl-copy faz mkdtemp em XDG_RUNTIME_DIR). Log: ~/.cache/lornowo/clip.log

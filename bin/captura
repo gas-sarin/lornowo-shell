@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # captura print | rec
 F=$HOME/.config/lornowo/visual
 C=$HOME/.cache/lornowo; mkdir -p "$C"

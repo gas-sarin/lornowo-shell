@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # visual set <chave> <valor> | get <chave> | reset <prefixo>... | apply
 # Ajustes visuais em ~/.config/lornowo/visual (chave=valor).
 #   c_*  -> efeitos/efeitos de janela

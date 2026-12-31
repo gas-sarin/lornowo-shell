@@ -179,11 +179,12 @@ PanelWindow {
          : Visual.relogio_data === "longa" ? "  " + Qt.locale("pt_BR").toString(agora, "ddd, d MMM") : ""
   }
   // rádios (Wi-Fi, Bluetooth, dados, avião): com root ligam/desligam direto; sem root abrem o painel do Android
+  property bool redeDigitando: false
   function radioOn(k) { var v = rd[k]; if (v === 1) return true; if (v === 0) return false; return k === "wifi" && wf.on === 1 }
-  function estadoRadio(k) { var v = rd[k]; return v === 1 ? "ligado" : v === 0 ? "desligado" : "abrir ajustes" }
+  function estadoRadio(k) { var v = rd[k]; return v === 1 ? "ligado" : v === 0 ? "desligado" : "indisponível" }
   function radio(k) {
     Quickshell.execDetached([ctl, "radio", k, "toggle"])
-    if (rd.root === 1) atrasoRad.restart(); else aberto = false
+    atrasoRad.restart()
   }
   function android(acao) {
     aberto = false
@@ -915,13 +916,13 @@ PanelWindow {
     id: janelaPainel
     WlrLayershell.namespace: "lornowo-painel"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: (bar.aberto && (cfg.teclado || bar.vista === "todo")) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (bar.aberto && (cfg.teclado || bar.redeDigitando || bar.vista === "todo")) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     anchors { top: Visual.pos !== "base"; bottom: Visual.pos === "base"; left: true; right: true }
     // a camada overlay ja e deslocada pela zona exclusiva da barra: margem 0 encosta nela
     margins { top: 0; bottom: 0; left: Visual.margem; right: Visual.margem }
     implicitHeight: Math.max(560, bar.painelAltura + 6)
     exclusiveZone: 0
-    focusable: bar.aberto && (cfg.teclado || bar.vista === "todo")
+    focusable: bar.aberto && (cfg.teclado || bar.redeDigitando || bar.vista === "todo")
     visible: bar.aberto || cx.opacity > 0 || bar.volVisivel || nt.mostrando
     color: "transparent"
     // só a área visível recebe toque (painel aberto, popup de volume ou cartões)
@@ -1074,12 +1075,8 @@ PanelWindow {
             Ladrilho { width: bar.larg(1); height: 92; glifo: "\uf294"; nome: "Bluetooth"; estado: bar.estadoRadio("bt"); ligado: bar.radioOn("bt"); onToque: bar.radio("bt") }
             Ladrilho { width: bar.larg(1); height: 92; glifo: "\uf012"; nome: "Dados móveis"; estado: bar.estadoRadio("dados"); ligado: bar.radioOn("dados"); onToque: bar.radio("dados") }
             Ladrilho { width: bar.larg(1); height: 92; glifo: "\uf072"; nome: "Modo avião"; estado: bar.estadoRadio("aviao"); ligado: bar.radioOn("aviao"); onToque: bar.radio("aviao") }
-            Cartao { width: bar.larg(9); height: 56; tocavel: true; onToque: bar.android("android.settings.WIFI_SETTINGS")
-              Txt { anchors.centerIn: parent; text: "\uf1eb  ajustes de Wi-Fi do Android"; font.pixelSize: Visual.fs(16); color: bar.cSub } }
-            Cartao { width: bar.larg(9); height: 56; tocavel: true; onToque: bar.android("android.settings.BLUETOOTH_SETTINGS")
-              Txt { anchors.centerIn: parent; text: "\uf294  ajustes de Bluetooth do Android"; font.pixelSize: Visual.fs(16); color: bar.cSub } }
-            Txt { visible: bar.rd.root !== 1; width: parent.width; wrapMode: Text.Wrap; color: bar.cMudo; font.pixelSize: Visual.fs(13)
-              text: "Sem root agora: os botões abrem o painel do Android em vez de ligar e desligar direto." }
+            RedeWifi { id: menuRedes; width: bar.larg(9); visible: bar.aberto; ctl: bar.ctl; cTexto: bar.cTexto; cSub: bar.cSub; cDestaque: bar.cFoam
+              onDigitandoChanged: { bar.redeDigitando = digitando; Quickshell.execDetached([bar.ctl, digitando ? "kbdshow" : "kbdhide"]) } }
           } } }
 
       Aba { nome: "midia"; anchors.fill: parent

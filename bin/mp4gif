@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # mp4gif [--watch]: deixa os wallpapers animados leves. Converte mp4 em gif e reduz gif grande demais.
 # O original vai para <pasta>/originais. Limites: LORNOWO_GIF_LADO (px do maior lado), LORNOWO_GIF_FPS, LORNOWO_GIF_SEG.
 C="$HOME/.cache/lornowo"; D="$HOME/.config"; mkdir -p "$C" "$D/wallpapers-v" "$D/wallpapers-h"
