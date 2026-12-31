@@ -27,8 +27,8 @@ bri(){  # bri [0-100]; nunca abaixo de 5 para a tela nao apagar
 
 # ---- rede ----
 dados_on(){ ip rule list 2>/dev/null | grep -q '^9500:'; }
-# qual ccmni tem a internet do chip (o numero varia)
-tab_dados(){ ip route show table all 2>/dev/null | grep -v linkdown | sed -n 's/^default .*dev \(ccmni[0-9]*\) table \(ccmni[0-9]*\).*/\2/p' | head -1; }
+# tabela de rota do chip (no chroot o "ip" mostra o numero, nao o nome ccmniN)
+tab_dados(){ ip route show table all 2>/dev/null | grep -v linkdown | sed -n 's/^default .*dev ccmni[0-9]* table \([A-Za-z0-9_]*\).*/\1/p' | head -1; }
 wifi(){
   local l; l=$(nmcli -t -f IN-USE,SIGNAL,FREQ,RATE,SSID device wifi list --rescan no 2>/dev/null | grep '^\*' | head -1)
   [ -n "$l" ] || { echo '{"on":0,"s":"","r":0,"v":0,"f":0}'; return; }

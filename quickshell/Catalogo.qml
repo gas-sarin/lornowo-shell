@@ -17,7 +17,7 @@ Singleton {
   function o(pg, t, k, opcoes, tags) { return { tipo: "opc", pg: pg, t: t, k: k, opcoes: opcoes, tags: tags || "" } }
 
   readonly property var paginas: [
-    { sub: "painel", g: "\uf2d0", t: "Painel", tags: "cards abas lateral colunas layout deslizante paginas noctalia botoes inicio" },
+    { sub: "painel", g: "\uf2d0", t: "Painel", tags: "cards abas lateral colunas botoes inicio" },
     { sub: "tiling", g: "\uf009", t: "Tiling", tags: "layout janelas grade rolagem espaco" },
     { sub: "wall", g: "\uf03e", t: "Wallpaper", tags: "papel de parede fundo animado gif video" },
     { sub: "sessao", g: "\uf011", t: "Sessão", tags: "reiniciar desligar termux fechar tudo" },
@@ -123,7 +123,6 @@ Singleton {
     s("notif", "máximo de cartões ao mesmo tempo", "notif_max", 1, 6, 1),
     o("notif", "não perturbar", "dnd", sn, "silencio"),
     // ---- painel ----
-    o("painel", "layout do painel", "painel", [{ t: "páginas deslizantes", v: "paginas" }, { t: "cards com abas", v: "cards" }], "cards paginas noctalia layout"),
     o("painel", "abas do modo cards: lado", "p_lado", [{ t: "esquerda", v: "esq" }, { t: "direita", v: "dir" }], "lateral barra"),
     o("painel", "abas do modo cards: aparência", "p_rotulos", [{ t: "só ícones", v: "icones" }, { t: "ícones e nomes", v: "texto" }], "lateral rotulos nomes"),
     o("painel", "ao abrir o painel", "p_aba_ini", [{ t: "sempre no Início", v: "inicio" }, { t: "na última aba", v: "ultima" }], "aba inicial"),
