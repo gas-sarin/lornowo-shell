@@ -171,6 +171,26 @@ acao(){
     temporizador) quickshell -c lornowo ipc call timer abrir >/dev/null 2>&1;;
   esac
 }
+# ---- botoes de janela da barra (nomes herdados do mango) ----
+despacho(){
+  local a=${1%%,*} r=${1#*,}
+  case $a in
+    togglefloating) disp 'hl.dsp.window.float({ action = "toggle" })';;
+    togglefullscreen) disp 'hl.dsp.window.fullscreen()';;
+    killclient) disp 'hl.dsp.window.close()';;
+    tagsilent) disp "hl.dsp.window.move({ workspace = $(( ${r%%,*} )), follow = false })";;
+    reload_config) hyprctl reload >/dev/null 2>&1;;
+    setlayout) case $r in
+        tile) r=master;; scroller) r=scrolling;; monocle) r=monocle;; *) r=dwindle;;
+      esac
+      hyprctl eval "hl.config({ general = { layout = \"$r\" } })" >/dev/null 2>&1;;
+  esac
+}
+# reinicia a barra: solto do processo atual, para sobreviver ao fim dele
+boot(){
+  setsid -f sh -c 'pkill -x quickshell; sleep 1; exec quickshell -c lornowo > /root/qs.log 2>&1' </dev/null >/dev/null 2>&1
+}
+
 # pergunta a tela de bloqueio (o Quickshell nao avisa quando destranca, entao nada de arquivo)
 trancado(){ [ "$(quickshell -c lornowo ipc call bloqueio trancado 2>/dev/null)" = true ]; }
 
@@ -297,6 +317,8 @@ case $1 in
   close) disp "hl.dsp.window.close({ window = \"address:$2\" })";;
   botao) botao "$2";;
   pin) pin "$2";;
+  dispatch) despacho "$2";;
+  boot) boot;;
   radio) radio "$2";;
   conectar) conectar "$2" "$3";;
   view) n=$2; [ "$n" = view ] && n=$3; disp "hl.dsp.focus({ workspace = $((n)) })";;

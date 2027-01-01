@@ -241,7 +241,7 @@ PanelWindow {
   // muda um ajuste visual na hora; posição e altura mexem no espaço reservado, então reiniciam a barra
   function visual(k, v) {
     Visual.definir(k, v)
-    if (k === "pos" || k === "alt") Quickshell.execDetached(["sh", "-c", "sleep 0.4; pkill -x quickshell"])
+    if (k === "pos" || k === "alt") Quickshell.execDetached(["sh", "-c", "sleep 0.4; exec lornowoctl boot"])
   }
   function hora() { return Qt.formatTime(agora, Visual.relogio === "12h" ? "h:mm AP" : Visual.relogio === "seg" ? "HH:mm:ss" : "HH:mm") }
   function irTag(n) {
@@ -1584,7 +1584,7 @@ PanelWindow {
           onToque: { if (cfg.armado === "sair") { cfg.armado = ""; Quickshell.execDetached([bar.ctl, "sair"]) }
                      else { cfg.armado = "sair"; rearma.restart() } } }
         Icone { glifo: "\uf021  reiniciar barras"; largura: cfg.cw2; alto: 72; tamanho: 22; fundo: bar.cCartao
-          onToque: { bar.aberto = false; Quickshell.execDetached(["pkill", "-x", "quickshell"]) } }
+          onToque: { bar.aberto = false; Quickshell.execDetached([bar.ctl, "boot"]) } }
         Icone { glifo: "\uf2db  GPU: AHB (Mali)"; largura: cfg.cw2; alto: 72; tamanho: 22; fundo: bar.cCartao
           onToque: { Quickshell.execDetached([bar.ctl, "dispatch", "reload_config"]) } }
         Icone { glifo: "\uf021  recarregar compositor"; largura: cfg.cw2; alto: 72; tamanho: 22; fundo: bar.cCartao
@@ -1592,7 +1592,7 @@ PanelWindow {
         Icone { glifo: cfg.armado === "tudo" ? "\uf071  toque de novo" : "\uf01e  reiniciar tudo"; largura: cfg.cw2; alto: 72; tamanho: 22
           cor: bar.cLove; fundo: cfg.armado === "tudo" ? Qt.alpha(bar.cLove, 0.4) : Qt.alpha(bar.cLove, 0.2)
           onToque: { if (cfg.armado === "tudo") { cfg.armado = ""; bar.aberto = false
-              Quickshell.execDetached(["sh", "-c", 'pkill -x quickshell; sleep 1; exec lornowoctl boot </dev/null >/dev/null 2>&1'])
+              Quickshell.execDetached([bar.ctl, "boot"])
             } else { cfg.armado = "tudo"; rearma.restart() } } }
         Icone { glifo: cfg.armado === "fechar" ? "\uf071  toque de novo" : "\uf00d  fechar todas as janelas"; largura: cfg.cw2; alto: 72; tamanho: 20
           cor: bar.cLove; fundo: cfg.armado === "fechar" ? Qt.alpha(bar.cLove, 0.4) : Qt.alpha(bar.cLove, 0.2)

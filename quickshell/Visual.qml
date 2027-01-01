@@ -201,7 +201,7 @@ Singleton {
       if (typeof padroes[k] === "number") { a = Number(a); if (isNaN(a)) continue } else a = String(a)
       if (v[k] !== a) v[k] = a
     }
-    if (reiniciaSeMudar && (po !== pos || ao !== alt)) Quickshell.execDetached(["sh", "-c", "sleep 0.4; pkill -x quickshell"])
+    if (reiniciaSeMudar && (po !== pos || ao !== alt)) Quickshell.execDetached(["sh", "-c", "sleep 0.4; exec lornowoctl boot"])
     reiniciaSeMudar = false
   }
   // muda na hora e grava (c_*, i3_*, blur* e curva também regeneram a config do mango)
